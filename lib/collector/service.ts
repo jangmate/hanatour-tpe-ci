@@ -1,4 +1,6 @@
 import {
+  HANATOUR_MASTER_CODES,
+  MODETOUR_MASTER_CODES,
   type ProviderCode,
   TARGET_MONTHS,
   type TargetMonthMeta,
@@ -175,23 +177,33 @@ export async function runSafeCollect(
 
   const supabase = dryRun ? null : createSupabaseAdminClient();
 
-  // 1. TTL 중복 방지 검사 (월 전체 통합 수집 또는 단일 상품 지정 시)
-  if (supabase && !force && (provider === "all" || requestedMaster)) {
-    let logQuery = supabase
-      .from("collect_logs")
-      .select("created_at")
-      .eq("target_month", options.targetMonth)
-      .eq("status", "success")
-      .order("created_at", { ascending: false })
-      .limit(1);
+  const expectedMasterCodes: string[] = requestedMaster
+    ? [requestedMaster]
+    : mode === "mock"
+      ? []
+      : [
+          ...(provider === "all" || provider === "hanatour"
+            ? HANATOUR_MASTER_CODES
+            : []),
+          ...(provider === "all" || provider === "modetour"
+            ? MODETOUR_MASTER_CODES
+            : []),
+        ];
 
-    if (requestedMaster) {
-      logQuery = logQuery.eq("master_code", requestedMaster);
-    } else {
-      logQuery = logQuery.is("master_code", null);
-    }
+  const masterTtlMap = new Map<
+    string,
+    { withinTtl: boolean; ageMinutes: number | null; remainingMinutes: number }
+  >();
 
-    const { data: recentLogs, error: ttlCheckError } = await logQuery;
+  // 1. 스마트 TTL 중복 방지 검사: 대상 상품 모두 해당 월 데이터가 TTL 이내일 때만 전체 스킵
+  if (supabase && !force && expectedMasterCodes.length > 0) {
+    const { data: recentDailyRows, error: ttlCheckError } = await supabase
+      .from("daily_packages")
+      .select("master_code, updated_at")
+      .in("master_code", expectedMasterCodes)
+      .gte("departure_date", monthMeta.startDate)
+      .lte("departure_date", monthMeta.endDate)
+      .order("updated_at", { ascending: false });
 
     if (ttlCheckError) {
       return {
@@ -212,14 +224,38 @@ export async function runSafeCollect(
       };
     }
 
-    const latestLogTime = recentLogs?.[0]?.created_at ?? null;
-    const ttlState = isWithinTtl(latestLogTime, ttlMinutes);
+    const latestByMaster = new Map<string, string>();
+    for (const row of recentDailyRows ?? []) {
+      if (!latestByMaster.has(row.master_code)) {
+        latestByMaster.set(row.master_code, row.updated_at);
+      }
+    }
 
-    if (ttlState.withinTtl) {
+    for (const code of expectedMasterCodes) {
+      masterTtlMap.set(
+        code,
+        isWithinTtl(latestByMaster.get(code) ?? null, ttlMinutes),
+      );
+    }
+
+    const allWithinTtl = expectedMasterCodes.every(
+      (code) => masterTtlMap.get(code)?.withinTtl === true,
+    );
+
+    if (allWithinTtl) {
+      const ages = expectedMasterCodes
+        .map((c) => masterTtlMap.get(c)?.ageMinutes ?? 0)
+        .filter((v) => v >= 0);
+      const remainings = expectedMasterCodes.map(
+        (c) => masterTtlMap.get(c)?.remainingMinutes ?? 1,
+      );
+      const maxAge = ages.length > 0 ? Math.max(...ages) : 0;
+      const minRemaining = remainings.length > 0 ? Math.min(...remainings) : 1;
+
       const targetLabel = requestedMaster
         ? `${monthMeta.label} / ${requestedMaster}`
-        : monthMeta.label;
-      const msg = `${targetLabel} 항목은 ${ttlState.ageMinutes ?? 0}분 전에 수집되어 TTL(${ttlMinutes}분) 이내입니다. 요청을 건너뛰었습니다. (약 ${ttlState.remainingMinutes}분 후 또는 강제 갱신 가능)`;
+        : `${monthMeta.label} (${expectedMasterCodes.length}종 모두)`;
+      const msg = `${targetLabel} 항목은 최근(${maxAge}분 전) 수집되어 TTL(${ttlMinutes}분) 이내입니다. 요청을 건너뛰었습니다. (약 ${minRemaining}분 후 또는 강제 갱신 가능)`;
       logProgress(`[TTL 스킵] ${msg}`);
       return {
         ok: true,
@@ -230,11 +266,11 @@ export async function runSafeCollect(
         masterCode: requestedMaster,
         fetchedMasters: 0,
         fetchedPackages: 0,
-        skippedMasters: requestedMaster ? [requestedMaster] : [],
+        skippedMasters: [...expectedMasterCodes],
         totalDelayMs: 0,
         durationMs: Date.now() - startedAt,
         ttlMinutes,
-        remainingTtlMinutes: ttlState.remainingMinutes,
+        remainingTtlMinutes: minRemaining,
         message: msg,
       };
     }
@@ -257,8 +293,25 @@ export async function runSafeCollect(
       master: MasterProductInsert;
     }> = [];
 
-    // 2. 제공자별 대표상품 목록 순차 조회
+    // 2. 제공자별 대표상품 목록 순차 조회 (이미 TTL 이내인 제공자는 외부 목록 호출도 생략)
     for (const entry of adapters) {
+      if (supabase && !force && !requestedMaster && mode === "live") {
+        const providerCodes =
+          entry.provider === "modetour"
+            ? MODETOUR_MASTER_CODES
+            : HANATOUR_MASTER_CODES;
+        const providerAllFresh = providerCodes.every(
+          (code) => masterTtlMap.get(code)?.withinTtl === true,
+        );
+        if (providerAllFresh) {
+          skippedMasters.push(...providerCodes);
+          logProgress(
+            `-> [${entry.provider}] ${providerCodes.length}종 모두 TTL(${ttlMinutes}분) 이내로 스킵`,
+          );
+          continue;
+        }
+      }
+
       const rawMasters = await entry.adapter.fetchMasterProducts({
         targetMonth: options.targetMonth,
         startDate: monthMeta.startDate,
@@ -296,6 +349,26 @@ export async function runSafeCollect(
       logProgress(
         `-> [${entry.provider}] 대표상품 ${selected.length}건 확인 완료`,
       );
+    }
+
+    if (workQueue.length === 0 && skippedMasters.length > 0) {
+      const msg = `${monthMeta.label} 모든 상품(${skippedMasters.length}종)이 TTL(${ttlMinutes}분) 이내로 건너뛰어졌습니다.`;
+      logProgress(`[TTL 스킵] ${msg}`);
+      return {
+        ok: true,
+        status: "skipped",
+        mode,
+        provider,
+        targetMonth: options.targetMonth,
+        masterCode: requestedMaster,
+        fetchedMasters: 0,
+        fetchedPackages: 0,
+        skippedMasters,
+        totalDelayMs: 0,
+        durationMs: Date.now() - startedAt,
+        ttlMinutes,
+        message: msg,
+      };
     }
 
     if (workQueue.length === 0) {

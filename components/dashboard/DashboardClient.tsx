@@ -170,21 +170,29 @@ export function DashboardClient() {
     return summarizeComparisons(compMap.values());
   }, [filteredPackages]);
 
-  const { monthTotalCounts, monthFilteredCounts } = useMemo(() => {
-    const totals = {} as Record<TargetMonth, number>;
-    const filtereds = {} as Record<TargetMonth, number>;
+  const monthProviderCounts = useMemo(() => {
+    const map = {} as Record<
+      TargetMonth,
+      { hanatour: number; modetour: number; filtered: number; total: number }
+    >;
 
     for (const m of TARGET_MONTHS) {
       const prefix = `${m.year}-${String(m.month).padStart(2, "0")}`;
-      totals[m.code] = enrichedPackages.filter((p) =>
+      const monthAll = enrichedPackages.filter((p) =>
         p.departure_date.startsWith(prefix),
-      ).length;
-      filtereds[m.code] = filteredPackages.filter((p) =>
+      );
+      const monthFiltered = filteredPackages.filter((p) =>
         p.departure_date.startsWith(prefix),
-      ).length;
+      );
+      map[m.code] = {
+        hanatour: monthAll.filter((p) => p.provider === "hanatour").length,
+        modetour: monthAll.filter((p) => p.provider === "modetour").length,
+        filtered: monthFiltered.length,
+        total: monthAll.length,
+      };
     }
 
-    return { monthTotalCounts: totals, monthFilteredCounts: filtereds };
+    return map;
   }, [enrichedPackages, filteredPackages]);
 
   const drawerItems = useMemo(() => {
@@ -438,8 +446,7 @@ export function DashboardClient() {
             warning={payload?.warning ?? null}
             collectLogs={collectLogs}
             activeMonth={activeMonth}
-            monthFilteredCounts={monthFilteredCounts}
-            monthTotalCounts={monthTotalCounts}
+            monthProviderCounts={monthProviderCounts}
             totalFilteredCount={filteredPackages.length}
             isReloading={loading}
             collectingMonth={collectingMonth}

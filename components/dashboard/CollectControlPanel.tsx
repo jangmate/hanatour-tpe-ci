@@ -16,8 +16,10 @@ interface CollectControlPanelProps {
   warning: string | null;
   collectLogs: CollectLog[];
   activeMonth: TargetMonth;
-  monthFilteredCounts: Record<TargetMonth, number>;
-  monthTotalCounts: Record<TargetMonth, number>;
+  monthProviderCounts: Record<
+    TargetMonth,
+    { hanatour: number; modetour: number; filtered: number; total: number }
+  >;
   totalFilteredCount: number;
   isReloading: boolean;
   collectingMonth: TargetMonth | null;
@@ -75,8 +77,7 @@ export function CollectControlPanel({
   warning,
   collectLogs,
   activeMonth,
-  monthFilteredCounts,
-  monthTotalCounts,
+  monthProviderCounts,
   totalFilteredCount,
   isReloading,
   collectingMonth,
@@ -206,8 +207,12 @@ export function CollectControlPanel({
           const relTime = formatRelativeTime(latestLog?.created_at);
           const isActive = activeMonth === month.code;
           const isThisCollecting = collectingMonth === month.code;
-          const filteredCount = monthFilteredCounts[month.code] ?? 0;
-          const totalCount = monthTotalCounts[month.code] ?? 0;
+          const counts = monthProviderCounts[month.code] ?? {
+            hanatour: 0,
+            modetour: 0,
+            filtered: 0,
+            total: 0,
+          };
 
           return (
             <div
@@ -264,10 +269,12 @@ export function CollectControlPanel({
                 </button>
               </div>
 
-              <div className="mt-2.5 flex items-baseline justify-between border-t border-slate-200/70 pt-2 text-[11px]">
-                <span className="text-slate-500">표시/전체</span>
-                <span className="font-mono font-semibold text-slate-800">
-                  {filteredCount}/{totalCount}건
+              <div className="mt-2.5 flex items-center justify-between border-t border-slate-200/70 pt-2 text-[11px]">
+                <span className="font-mono font-semibold text-violet-700">
+                  하나 {counts.hanatour}
+                </span>
+                <span className="font-mono font-semibold text-teal-700">
+                  모두 {counts.modetour}
                 </span>
               </div>
             </div>
