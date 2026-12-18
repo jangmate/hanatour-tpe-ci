@@ -5,6 +5,7 @@ import { TIER_ORDER, type TierCode } from "@/lib/constants";
 import {
   buildComparisonIndex,
   buildComparisonKey,
+  getDiffBadgeInfo,
 } from "@/lib/utils/comparison";
 import type { EnrichedDailyPackage } from "@/lib/utils/filters";
 import {
@@ -104,36 +105,17 @@ export function DayDetailDrawer({
                 {tierComparisons.map(({ tier, comp }) => {
                   if (!comp) return null;
                   const isHighlighted = highlightTier === tier;
-
-                  let diffText = "단독";
-                  let diffBadgeClass = "bg-slate-200 text-slate-700";
-                  if (comp.winner === "modetour" && comp.absDiff !== null) {
-                    diffText = `모두 ${comp.absDiff.toLocaleString("ko-KR")}원 저렴`;
-                    diffBadgeClass = "bg-emerald-600 text-white";
-                  } else if (
-                    comp.winner === "hanatour" &&
-                    comp.absDiff !== null
-                  ) {
-                    diffText = `하나 ${comp.absDiff.toLocaleString("ko-KR")}원 저렴`;
-                    diffBadgeClass = "bg-rose-600 text-white";
-                  } else if (comp.winner === "equal") {
-                    diffText = "동일가 (0원)";
-                    diffBadgeClass = "bg-slate-200 text-slate-700";
-                  } else if (comp.winner === "modetour-only") {
-                    diffText = "모두투어만 있음";
-                    diffBadgeClass = "bg-teal-100 text-teal-800";
-                  } else if (comp.winner === "hanatour-only") {
-                    diffText = "하나투어만 있음";
-                    diffBadgeClass = "bg-violet-100 text-violet-800";
-                  }
+                  const badge = getDiffBadgeInfo(comp);
 
                   return (
                     <div
                       key={tier}
-                      className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2 text-xs ${
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
                         isHighlighted
-                          ? "border-blue-500 ring-1 ring-blue-500/30"
-                          : "border-slate-200"
+                          ? "border-blue-500 bg-white ring-1 ring-blue-500/30"
+                          : comp.winner === "hanatour"
+                            ? "border-rose-300 bg-rose-50/70"
+                            : "border-slate-200 bg-white"
                       }`}
                     >
                       <div className="flex items-center gap-2">
@@ -149,17 +131,19 @@ export function DayDetailDrawer({
                         <span className="text-slate-300">|</span>
                         <span className="text-slate-600">
                           모두{" "}
-                          <strong className="font-mono text-teal-700">
+                          <strong className="font-mono text-emerald-700">
                             {formatPrice(comp.modeMinPrice)}
                           </strong>
                         </span>
                       </div>
 
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${diffBadgeClass}`}
-                      >
-                        {diffText}
-                      </span>
+                      {badge && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${badge.className}`}
+                        >
+                          {badge.label}
+                        </span>
+                      )}
                     </div>
                   );
                 })}
@@ -202,7 +186,7 @@ export function DayDetailDrawer({
                           <span
                             className={`rounded px-2 py-0.5 text-[11px] font-bold ${
                               isMode
-                                ? "bg-teal-600 text-white"
+                                ? "bg-emerald-600 text-white"
                                 : "bg-violet-600 text-white"
                             }`}
                           >

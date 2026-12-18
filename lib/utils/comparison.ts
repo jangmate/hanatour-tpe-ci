@@ -1,6 +1,6 @@
 import type { TierCode } from "../constants";
 import type { EnrichedDailyPackage } from "./filters";
-import { formatPriceDiffCompact } from "./format";
+import { formatFlooredDiffWon, isClosedStatus } from "./format";
 
 export type ComparisonWinner =
   | "modetour"
@@ -103,11 +103,18 @@ export function buildComparisonIndex(
   const result = new Map<string, DateTierComparison>();
 
   for (const [key, bucket] of bucketMap.entries()) {
+    const openHana = bucket.hanaItems
+      .filter((item) => !isClosedStatus(item.booking_status))
+      .sort((a, b) => a.price - b.price);
+    const openMode = bucket.modeItems
+      .filter((item) => !isClosedStatus(item.booking_status))
+      .sort((a, b) => a.price - b.price);
+
     const hanaSorted = [...bucket.hanaItems].sort((a, b) => a.price - b.price);
     const modeSorted = [...bucket.modeItems].sort((a, b) => a.price - b.price);
 
-    const hanaMinPrice = hanaSorted.length > 0 ? hanaSorted[0].price : null;
-    const modeMinPrice = modeSorted.length > 0 ? modeSorted[0].price : null;
+    const hanaMinPrice = openHana.length > 0 ? openHana[0].price : null;
+    const modeMinPrice = openMode.length > 0 ? openMode[0].price : null;
     const { diff, absDiff, winner } = comparePricePair(
       hanaMinPrice,
       modeMinPrice,
@@ -117,10 +124,10 @@ export function buildComparisonIndex(
       dateStr: bucket.dateStr,
       tier: bucket.tier,
       hanaMinPrice,
-      hanaBestStatus: hanaSorted[0]?.booking_status ?? null,
+      hanaBestStatus: openHana[0]?.booking_status ?? hanaSorted[0]?.booking_status ?? null,
       hanaItems: hanaSorted,
       modeMinPrice,
-      modeBestStatus: modeSorted[0]?.booking_status ?? null,
+      modeBestStatus: openMode[0]?.booking_status ?? modeSorted[0]?.booking_status ?? null,
       modeItems: modeSorted,
       diff,
       absDiff,
@@ -188,19 +195,19 @@ export function summarizeComparisons(
 export function getDiffBadgeInfo(comparison: DateTierComparison): {
   label: string;
   className: string;
-} {
+} | null {
   switch (comparison.winner) {
     case "modetour":
       return {
-        label: `모두 -${formatPriceDiffCompact(comparison.absDiff ?? 0)}`,
+        label: `모두투어 ${formatFlooredDiffWon(comparison.absDiff ?? 0)} 저렴`,
         className:
           "bg-emerald-600 text-white ring-1 ring-inset ring-emerald-700/20",
       };
     case "hanatour":
       return {
-        label: `하나 -${formatPriceDiffCompact(comparison.absDiff ?? 0)}`,
+        label: `하나투어 ${formatFlooredDiffWon(comparison.absDiff ?? 0)} 저렴`,
         className:
-          "bg-rose-600 text-white ring-1 ring-inset ring-rose-700/20",
+          "bg-violet-600 text-white ring-1 ring-inset ring-violet-700/20",
       };
     case "equal":
       return {
@@ -209,21 +216,8 @@ export function getDiffBadgeInfo(comparison: DateTierComparison): {
           "bg-slate-200 text-slate-700 ring-1 ring-inset ring-slate-300/60",
       };
     case "modetour-only":
-      return {
-        label: "모두만",
-        className:
-          "bg-teal-50 text-teal-700 ring-1 ring-inset ring-teal-600/20",
-      };
     case "hanatour-only":
-      return {
-        label: "하나만",
-        className:
-          "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-600/20",
-      };
     case "none":
-      return {
-        label: "-",
-        className: "bg-slate-100 text-slate-400",
-      };
+      return null;
   }
 }

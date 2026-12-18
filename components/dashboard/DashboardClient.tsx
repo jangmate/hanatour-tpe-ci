@@ -23,7 +23,7 @@ import {
   type DashboardFilters,
   type DashboardViewMode,
 } from "@/lib/utils/filters";
-import { formatPrice, formatPriceDiffCompact } from "@/lib/utils/format";
+import { formatFlooredDiffWon, formatPrice } from "@/lib/utils/format";
 import { CalendarView } from "./CalendarView";
 import {
   type CollectFeedback,
@@ -375,26 +375,26 @@ export function DashboardClient() {
         <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4 sm:gap-4">
           <div className="rounded-xl bg-emerald-50/70 px-3.5 py-2.5">
             <p className="text-[11px] font-medium text-emerald-700">
-              모두(우리) 저렴 (전체 비교)
+              모두투어 저렴 (전체 비교)
             </p>
             <p className="mt-0.5 font-mono text-base font-bold text-emerald-700 sm:text-lg">
               {overallStats.modeCheaperCount}건
               {overallStats.avgModeSave !== null && (
                 <span className="ml-1 text-xs font-medium">
-                  (평균 -{formatPriceDiffCompact(overallStats.avgModeSave)})
+                  (평균 {formatFlooredDiffWon(overallStats.avgModeSave)})
                 </span>
               )}
             </p>
           </div>
-          <div className="rounded-xl bg-rose-50/70 px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-rose-700">
+          <div className="rounded-xl bg-violet-50/70 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-violet-700">
               하나투어 저렴 (전체 비교)
             </p>
-            <p className="mt-0.5 font-mono text-base font-bold text-rose-700 sm:text-lg">
+            <p className="mt-0.5 font-mono text-base font-bold text-violet-700 sm:text-lg">
               {overallStats.hanaCheaperCount}건
               {overallStats.avgHanaSave !== null && (
                 <span className="ml-1 text-xs font-medium">
-                  (평균 -{formatPriceDiffCompact(overallStats.avgHanaSave)})
+                  (평균 {formatFlooredDiffWon(overallStats.avgHanaSave)})
                 </span>
               )}
             </p>
@@ -403,15 +403,15 @@ export function DashboardClient() {
             <p className="text-[11px] font-medium text-violet-700">
               하나투어 최저가
             </p>
-            <p className="mt-0.5 font-mono text-base font-bold text-slate-900 sm:text-lg">
+            <p className="mt-0.5 font-mono text-base font-bold text-violet-700 sm:text-lg">
               {formatPrice(overallStats.hanaMinPrice)}
             </p>
           </div>
           <div className="rounded-xl bg-slate-50 px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-teal-700">
-              모두투어(우리) 최저가
+            <p className="text-[11px] font-medium text-emerald-700">
+              모두투어 최저가
             </p>
-            <p className="mt-0.5 font-mono text-base font-bold text-slate-900 sm:text-lg">
+            <p className="mt-0.5 font-mono text-base font-bold text-emerald-700 sm:text-lg">
               {formatPrice(overallStats.modeMinPrice)}
             </p>
           </div>

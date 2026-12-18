@@ -15,11 +15,7 @@ import {
   summarizeComparisons,
 } from "@/lib/utils/comparison";
 import type { EnrichedDailyPackage } from "@/lib/utils/filters";
-import {
-  formatCompactPrice,
-  formatPrice,
-  formatPriceDiffCompact,
-} from "@/lib/utils/format";
+import { formatFlooredDiffWon, formatPrice } from "@/lib/utils/format";
 
 interface CalendarViewProps {
   activeMonth: TargetMonth;
@@ -124,7 +120,7 @@ export function CalendarView({
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-      {/* 등급 비교 탭 + 월 탭 */}
+      {/* 등급 비교 탭 */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {PRODUCT_PAIRS.map((pair) => {
@@ -155,11 +151,11 @@ export function CalendarView({
         {activePair && (
           <p className="text-[11px] font-medium text-slate-500">
             하나투어{" "}
-            <code className="font-mono text-slate-700">
+            <code className="font-mono text-violet-700">
               {activePair.hanatourMasterCode}
             </code>{" "}
             ↔ 모두투어{" "}
-            <code className="font-mono text-slate-700">
+            <code className="font-mono text-emerald-700">
               {activePair.modetourProductCode2}
             </code>
           </p>
@@ -196,43 +192,43 @@ export function CalendarView({
       <div className="mt-3 grid grid-cols-2 gap-2.5 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-4">
         <div>
           <p className="text-[11px] font-medium text-emerald-700">
-            모두(우리) 더 저렴
+            모두투어 더 저렴
           </p>
           <p className="mt-0.5 font-mono text-sm font-bold text-emerald-700 sm:text-base">
             {summaryStats.modeCheaperCount}일
             {summaryStats.avgModeSave !== null && (
               <span className="ml-1 text-xs font-medium">
-                (평균 -{formatPriceDiffCompact(summaryStats.avgModeSave)})
+                (평균 {formatFlooredDiffWon(summaryStats.avgModeSave)})
               </span>
             )}
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-medium text-rose-700">
+          <p className="text-[11px] font-medium text-violet-700">
             하나투어 더 저렴
           </p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-rose-700 sm:text-base">
+          <p className="mt-0.5 font-mono text-sm font-bold text-violet-700 sm:text-base">
             {summaryStats.hanaCheaperCount}일
             {summaryStats.avgHanaSave !== null && (
               <span className="ml-1 text-xs font-medium">
-                (평균 -{formatPriceDiffCompact(summaryStats.avgHanaSave)})
+                (평균 {formatFlooredDiffWon(summaryStats.avgHanaSave)})
               </span>
             )}
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-medium text-slate-500">
-            {monthMeta.shortLabel} 하나 최저가
+          <p className="text-[11px] font-medium text-violet-700">
+            {monthMeta.shortLabel} 하나투어 최저가
           </p>
           <p className="mt-0.5 font-mono text-sm font-bold text-violet-700 sm:text-base">
             {formatPrice(summaryStats.hanaMinPrice)}
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-medium text-slate-500">
-            {monthMeta.shortLabel} 모두 최저가
+          <p className="text-[11px] font-medium text-emerald-700">
+            {monthMeta.shortLabel} 모두투어 최저가
           </p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-teal-700 sm:text-base">
+          <p className="mt-0.5 font-mono text-sm font-bold text-emerald-700 sm:text-base">
             {formatPrice(summaryStats.modeMinPrice)}
           </p>
         </div>
@@ -243,21 +239,18 @@ export function CalendarView({
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1">
             <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-              모두 -N만
+              모두투어 50,000원 저렴
             </span>
-            우리 상품 더 저렴
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-              하나 -N만
+            <span className="rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              하나투어 30,000원 저렴
             </span>
-            하나투어 더 저렴
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
               동일가
             </span>
-            가격 동일
           </span>
         </div>
         <span>날짜 칸 클릭 시 S·M·CA 전체 비교 및 상세 열림</span>
@@ -283,126 +276,126 @@ export function CalendarView({
           )}
         </div>
       ) : (
-        <div className="mt-3">
-          {/* 요일 헤더 */}
-          <div className="grid grid-cols-7 gap-1.5 text-center text-xs font-semibold">
-            {WEEKDAY_HEADERS.map((label, idx) => (
-              <div
-                key={label}
-                className={`py-1.5 ${
-                  idx === 0
-                    ? "text-rose-600"
-                    : idx === 6
-                      ? "text-blue-600"
-                      : "text-slate-600"
-                }`}
-              >
-                {label}
-              </div>
-            ))}
-          </div>
-
-          {/* 7열 날짜 셀 */}
-          <div className="grid grid-cols-7 gap-1.5">
-            {calendarCells.map((cell, index) => {
-              if (!cell.day || !cell.dateStr) {
-                return (
-                  <div
-                    key={`empty-${index}`}
-                    className="min-h-[96px] rounded-xl bg-slate-50/50 sm:min-h-[112px]"
-                  />
-                );
-              }
-
-              const comp = dayComparisons.get(cell.dateStr);
-              const weekdayIdx = index % 7;
-              const isSelected = selectedDate === cell.dateStr;
-              const badge = comp ? getDiffBadgeInfo(comp) : null;
-
-              const cellBg = !comp
-                ? "cursor-default border-slate-100 bg-slate-50/40 text-slate-300"
-                : isSelected
-                  ? "border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/30"
-                  : comp.winner === "modetour"
-                    ? "border-emerald-300 bg-emerald-50/35 hover:border-emerald-500"
-                    : comp.winner === "hanatour"
-                      ? "border-rose-300 bg-rose-50/35 hover:border-rose-500"
-                      : "border-slate-200 bg-white hover:border-blue-400";
-
-              return (
-                <button
-                  key={buildComparisonKey(cell.dateStr, effectiveTier)}
-                  type="button"
-                  disabled={!comp}
-                  onClick={() => comp && onSelectDate(cell.dateStr!, effectiveTier)}
-                  className={`flex min-h-[96px] flex-col justify-between rounded-xl border p-1.5 text-left transition sm:min-h-[112px] sm:p-2.5 ${cellBg}`}
+        <div className="mt-3 overflow-x-auto">
+          <div className="min-w-[680px]">
+            {/* 요일 헤더 */}
+            <div className="grid grid-cols-7 gap-1.5 text-center text-xs font-semibold">
+              {WEEKDAY_HEADERS.map((label, idx) => (
+                <div
+                  key={label}
+                  className={`py-1.5 ${
+                    idx === 0
+                      ? "text-rose-600"
+                      : idx === 6
+                        ? "text-blue-600"
+                        : "text-slate-600"
+                  }`}
                 >
-                  <div className="flex w-full items-center justify-between gap-1">
-                    <span
-                      className={`text-xs font-bold sm:text-sm ${
-                        !comp
-                          ? "text-slate-300"
-                          : weekdayIdx === 0
-                            ? "text-rose-600"
-                            : weekdayIdx === 6
-                              ? "text-blue-600"
-                              : "text-slate-800"
-                      }`}
-                    >
-                      {cell.day}
-                    </span>
+                  {label}
+                </div>
+              ))}
+            </div>
 
-                    {badge && (
+            {/* 7열 날짜 셀 */}
+            <div className="grid grid-cols-7 gap-1.5">
+              {calendarCells.map((cell, index) => {
+                if (!cell.day || !cell.dateStr) {
+                  return (
+                    <div
+                      key={`empty-${index}`}
+                      className="min-h-[106px] rounded-xl bg-slate-50/50 sm:min-h-[118px]"
+                    />
+                  );
+                }
+
+                const comp = dayComparisons.get(cell.dateStr);
+                const weekdayIdx = index % 7;
+                const isSelected = selectedDate === cell.dateStr;
+                const badge = comp ? getDiffBadgeInfo(comp) : null;
+
+                const cellBg = !comp
+                  ? "cursor-default border-slate-100 bg-slate-50/40 text-slate-300"
+                  : isSelected
+                    ? "border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/30"
+                    : comp.winner === "modetour"
+                      ? "border-emerald-300 bg-emerald-50/35 hover:border-emerald-500"
+                      : comp.winner === "hanatour"
+                        ? "border-rose-400 bg-rose-50/85 ring-1 ring-rose-300/60 hover:border-rose-500 hover:bg-rose-100/70"
+                        : "border-slate-200 bg-white hover:border-blue-400";
+
+                return (
+                  <button
+                    key={buildComparisonKey(cell.dateStr, effectiveTier)}
+                    type="button"
+                    disabled={!comp}
+                    onClick={() =>
+                      comp && onSelectDate(cell.dateStr!, effectiveTier)
+                    }
+                    className={`flex min-h-[106px] flex-col justify-between rounded-xl border p-2 text-left transition sm:min-h-[118px] sm:p-2.5 ${cellBg}`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-1">
                       <span
-                        className={`rounded px-1 py-0.5 text-[9px] font-bold sm:px-1.5 sm:text-[10px] ${badge.className}`}
+                        className={`text-xs font-bold sm:text-sm ${
+                          !comp
+                            ? "text-slate-300"
+                            : weekdayIdx === 0
+                              ? "text-rose-600"
+                              : weekdayIdx === 6
+                                ? "text-blue-600"
+                                : "text-slate-800"
+                        }`}
                       >
-                        {badge.label}
+                        {cell.day}
                       </span>
-                    )}
-                  </div>
-
-                  {comp ? (
-                    <div className="mt-1.5 space-y-1 text-[10px] sm:text-xs">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-semibold text-violet-700">
-                          하나
-                        </span>
-                        <span
-                          className={`font-mono font-bold ${
-                            comp.winner === "hanatour"
-                              ? "text-rose-700"
-                              : "text-slate-800"
-                          }`}
-                        >
-                          {comp.hanaMinPrice !== null
-                            ? formatCompactPrice(comp.hanaMinPrice)
-                            : "-"}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-semibold text-teal-700">
-                          모두
-                        </span>
-                        <span
-                          className={`font-mono font-bold ${
-                            comp.winner === "modetour"
-                              ? "text-emerald-700"
-                              : "text-slate-800"
-                          }`}
-                        >
-                          {comp.modeMinPrice !== null
-                            ? formatCompactPrice(comp.modeMinPrice)
-                            : "-"}
-                        </span>
-                      </div>
                     </div>
-                  ) : (
-                    <span className="text-[10px] text-slate-300">-</span>
-                  )}
-                </button>
-              );
-            })}
+
+                    {comp ? (
+                      <div className="mt-1 space-y-1 text-[11px]">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-semibold text-violet-700">
+                            하나
+                          </span>
+                          <span
+                            className={`font-mono font-bold ${
+                              comp.winner === "hanatour"
+                                ? "text-violet-700"
+                                : "text-slate-800"
+                            }`}
+                          >
+                            {formatPrice(comp.hanaMinPrice)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-semibold text-emerald-700">
+                            모두
+                          </span>
+                          <span
+                            className={`font-mono font-bold ${
+                              comp.winner === "modetour"
+                                ? "text-emerald-700"
+                                : "text-slate-800"
+                            }`}
+                          >
+                            {formatPrice(comp.modeMinPrice)}
+                          </span>
+                        </div>
+
+                        {badge && (
+                          <div
+                            className={`mt-1 w-full rounded px-1.5 py-0.5 text-center text-[10px] font-bold leading-tight ${badge.className}`}
+                          >
+                            {badge.label}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[10px] text-slate-300">-</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

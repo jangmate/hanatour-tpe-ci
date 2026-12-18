@@ -56,11 +56,7 @@ export function buildPackagesCsv(rows: EnrichedDailyPackage[]): string {
           ? "하나투어"
           : comp?.winner === "equal"
             ? "동일가"
-            : comp?.winner === "modetour-only"
-              ? "모두단독"
-              : comp?.winner === "hanatour-only"
-                ? "하나단독"
-                : "";
+            : "";
 
     lines.push(
       [

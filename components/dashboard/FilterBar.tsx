@@ -346,7 +346,7 @@ export function FilterBar({
                       ? opt.value === "modetour"
                         ? "border-emerald-600 bg-emerald-50 text-emerald-700"
                         : opt.value === "hanatour"
-                          ? "border-rose-600 bg-rose-50 text-rose-700"
+                          ? "border-violet-600 bg-violet-50 text-violet-700"
                           : "border-slate-900 bg-slate-900 text-white"
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   }`}

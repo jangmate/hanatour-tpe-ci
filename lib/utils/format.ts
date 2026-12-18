@@ -59,6 +59,17 @@ export function formatPriceDiffCompact(absDiff: number): string {
   return `${formatted.replace(/\.0$/, "")}만`;
 }
 
+export function formatFlooredDiffWon(absDiff: number): string {
+  if (absDiff <= 0) {
+    return "0원";
+  }
+  if (absDiff >= 10000) {
+    const floored = Math.floor(absDiff / 10000) * 10000;
+    return `${floored.toLocaleString("ko-KR")}원`;
+  }
+  return `${absDiff.toLocaleString("ko-KR")}원`;
+}
+
 export function formatRelativeTime(
   isoString: string | null | undefined,
   now: Date = new Date(),

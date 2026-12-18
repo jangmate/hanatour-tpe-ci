@@ -273,7 +273,7 @@ export function CollectControlPanel({
                 <span className="font-mono font-semibold text-violet-700">
                   하나 {counts.hanatour}
                 </span>
-                <span className="font-mono font-semibold text-teal-700">
+                <span className="font-mono font-semibold text-emerald-700">
                   모두 {counts.modetour}
                 </span>
               </div>

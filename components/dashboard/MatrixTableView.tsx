@@ -17,7 +17,6 @@ import {
 } from "@/lib/utils/comparison";
 import type { EnrichedDailyPackage } from "@/lib/utils/filters";
 import {
-  formatCompactPrice,
   formatPrice,
   formatShortMonthDay,
   getWeekdayIndex,
@@ -155,21 +154,18 @@ export function MatrixTableView({
       <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
         <span className="inline-flex items-center gap-1.5">
           <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-            모두 -N만
+            모두투어 50,000원 저렴
           </span>
-          우리(모두투어) 저렴
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-            하나 -N만
+          <span className="rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+            하나투어 30,000원 저렴
           </span>
-          하나투어 저렴
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
             동일가
           </span>
-          동일 가격
         </span>
       </div>
 
@@ -197,7 +193,7 @@ export function MatrixTableView({
           <table className="min-w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
-                <th className="sticky left-0 z-20 min-w-[205px] border-r border-slate-200 bg-slate-50 px-3.5 py-2.5 font-semibold text-slate-700 sm:min-w-[240px]">
+                <th className="sticky left-0 z-20 min-w-[215px] border-r border-slate-200 bg-slate-50 px-3.5 py-2.5 font-semibold text-slate-700 sm:min-w-[245px]">
                   상품 등급 (하나 ↔ 모두 비교)
                 </th>
                 {dateColumns.map((dateStr) => {
@@ -206,7 +202,7 @@ export function MatrixTableView({
                   return (
                     <th
                       key={dateStr}
-                      className="min-w-[104px] border-r border-slate-100 px-2.5 py-2 text-center font-semibold last:border-r-0"
+                      className="min-w-[144px] border-r border-slate-100 px-2.5 py-2 text-center font-semibold last:border-r-0"
                     >
                       <div className="font-mono text-slate-800">
                         {formatShortMonthDay(dateStr)}
@@ -251,7 +247,7 @@ export function MatrixTableView({
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="font-medium text-teal-700">
+                        <span className="font-medium text-emerald-700">
                           모두 ({pair.modetourProductCode2})
                         </span>
                         <span className="font-mono font-bold text-slate-800">
@@ -281,7 +277,7 @@ export function MatrixTableView({
                       comp.winner === "modetour"
                         ? "border-emerald-300 bg-emerald-50/45 hover:border-emerald-500"
                         : comp.winner === "hanatour"
-                          ? "border-rose-300 bg-rose-50/45 hover:border-rose-500"
+                          ? "border-rose-400 bg-rose-50/85 ring-1 ring-rose-300/60 hover:border-rose-500 hover:bg-rose-100/70"
                           : "border-slate-200 bg-slate-50/60 hover:border-blue-400";
 
                     return (
@@ -301,18 +297,16 @@ export function MatrixTableView({
                             <span
                               className={`font-mono font-bold ${
                                 comp.winner === "hanatour"
-                                  ? "text-rose-700"
+                                  ? "text-violet-700"
                                   : "text-slate-800"
                               }`}
                             >
-                              {comp.hanaMinPrice !== null
-                                ? formatCompactPrice(comp.hanaMinPrice)
-                                : "-"}
+                              {formatPrice(comp.hanaMinPrice)}
                             </span>
                           </div>
 
                           <div className="flex items-center justify-between gap-1 text-[11px]">
-                            <span className="font-semibold text-teal-700">
+                            <span className="font-semibold text-emerald-700">
                               모두
                             </span>
                             <span
@@ -322,19 +316,19 @@ export function MatrixTableView({
                                   : "text-slate-800"
                               }`}
                             >
-                              {comp.modeMinPrice !== null
-                                ? formatCompactPrice(comp.modeMinPrice)
-                                : "-"}
+                              {formatPrice(comp.modeMinPrice)}
                             </span>
                           </div>
 
-                          <div className="mt-0.5 flex justify-center">
-                            <span
-                              className={`w-full rounded px-1 py-0.5 text-center text-[10px] font-bold ${badge.className}`}
-                            >
-                              {badge.label}
-                            </span>
-                          </div>
+                          {badge && (
+                            <div className="mt-0.5 flex justify-center">
+                              <span
+                                className={`w-full rounded px-1 py-0.5 text-center text-[10px] font-bold leading-tight ${badge.className}`}
+                              >
+                                {badge.label}
+                              </span>
+                            </div>
+                          )}
                         </button>
                       </td>
                     );
