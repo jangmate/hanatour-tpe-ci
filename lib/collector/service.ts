@@ -1,0 +1,433 @@
+import { TARGET_MONTHS, type TargetMonthMeta } from "@/lib/constants";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
+import type { CollectLogStatus, TargetMonth } from "@/lib/types";
+import {
+  type AdapterMode,
+  createHanatourAdapter,
+} from "./hanatourAdapter";
+import {
+  getConfiguredTtlMinutes,
+  isCircuitBreakerError,
+  isWithinTtl,
+  waitJitterDelay,
+} from "./safety";
+
+export interface SafeCollectOptions {
+  targetMonth: TargetMonth;
+  masterCode?: string;
+  force?: boolean;
+  mode?: AdapterMode;
+  dryRun?: boolean;
+  trigger?: "api" | "cli";
+  onProgress?: (message: string) => void;
+}
+
+export interface SafeCollectResult {
+  ok: boolean;
+  status: "success" | "skipped" | "blocked" | "error";
+  mode: AdapterMode;
+  targetMonth: TargetMonth;
+  masterCode: string | null;
+  fetchedMasters: number;
+  fetchedPackages: number;
+  skippedMasters: string[];
+  totalDelayMs: number;
+  durationMs: number;
+  ttlMinutes: number;
+  remainingTtlMinutes?: number;
+  message: string;
+  errorCode?: string;
+}
+
+export function isValidTargetMonth(value: string): value is TargetMonth {
+  return TARGET_MONTHS.some((m) => m.code === value);
+}
+
+export function getTargetMonthMeta(
+  targetMonth: TargetMonth,
+): TargetMonthMeta | undefined {
+  return TARGET_MONTHS.find((m) => m.code === targetMonth);
+}
+
+async function writeCollectLog(params: {
+  supabase: ReturnType<typeof createSupabaseAdminClient>;
+  targetMonth: TargetMonth;
+  masterCode: string | null;
+  status: CollectLogStatus;
+  fetchedCount: number;
+  message: string;
+}): Promise<void> {
+  const { error } = await params.supabase.from("collect_logs").insert({
+    target_month: params.targetMonth,
+    master_code: params.masterCode,
+    status: params.status,
+    fetched_count: params.fetchedCount,
+    message: params.message,
+  });
+
+  if (error) {
+    console.error(`[collect_logs 기록 실패] ${error.message}`);
+  }
+}
+
+async function refreshMasterMinPrice(
+  supabase: ReturnType<typeof createSupabaseAdminClient>,
+  masterCode: string,
+): Promise<void> {
+  const { data, error } = await supabase
+    .from("daily_packages")
+    .select("price, booking_status")
+    .eq("master_code", masterCode);
+
+  if (error || !data || data.length === 0) {
+    return;
+  }
+
+  const openRows = data.filter((row) => !row.booking_status.includes("마감"));
+  const pool = openRows.length > 0 ? openRows : data;
+  const minPrice = Math.min(...pool.map((row) => row.price));
+
+  await supabase
+    .from("master_products")
+    .update({ min_price: minPrice })
+    .eq("master_code", masterCode);
+}
+
+export async function runSafeCollect(
+  options: SafeCollectOptions,
+): Promise<SafeCollectResult> {
+  const startedAt = Date.now();
+  const trigger = options.trigger ?? "api";
+  const force = Boolean(options.force);
+  const dryRun = Boolean(options.dryRun);
+  const requestedMaster = options.masterCode?.trim() || null;
+  const ttlMinutes = getConfiguredTtlMinutes();
+  const adapter = createHanatourAdapter(options.mode);
+  const logProgress = options.onProgress ?? (() => {});
+
+  const monthMeta = getTargetMonthMeta(options.targetMonth);
+  if (!monthMeta) {
+    return {
+      ok: false,
+      status: "error",
+      mode: adapter.mode,
+      targetMonth: options.targetMonth,
+      masterCode: requestedMaster,
+      fetchedMasters: 0,
+      fetchedPackages: 0,
+      skippedMasters: [],
+      totalDelayMs: 0,
+      durationMs: Date.now() - startedAt,
+      ttlMinutes,
+      message: `지원하지 않는 조회 월(${options.targetMonth})입니다. 202701~202706 중 하나를 지정해 주세요.`,
+      errorCode: "INVALID_MONTH",
+    };
+  }
+
+  const supabase = dryRun ? null : createSupabaseAdminClient();
+
+  // 1. TTL 중복 방지 검사
+  if (supabase && !force) {
+    let logQuery = supabase
+      .from("collect_logs")
+      .select("created_at")
+      .eq("target_month", options.targetMonth)
+      .eq("status", "success")
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (requestedMaster) {
+      logQuery = logQuery.eq("master_code", requestedMaster);
+    } else {
+      logQuery = logQuery.is("master_code", null);
+    }
+
+    const { data: recentLogs, error: ttlCheckError } = await logQuery;
+
+    if (ttlCheckError) {
+      return {
+        ok: false,
+        status: "error",
+        mode: adapter.mode,
+        targetMonth: options.targetMonth,
+        masterCode: requestedMaster,
+        fetchedMasters: 0,
+        fetchedPackages: 0,
+        skippedMasters: [],
+        totalDelayMs: 0,
+        durationMs: Date.now() - startedAt,
+        ttlMinutes,
+        message: `수집 이력 TTL 확인 실패: ${ttlCheckError.message}`,
+        errorCode: "DB_ERROR",
+      };
+    }
+
+    const latestLogTime = recentLogs?.[0]?.created_at ?? null;
+    const ttlState = isWithinTtl(latestLogTime, ttlMinutes);
+
+    if (ttlState.withinTtl) {
+      const targetLabel = requestedMaster
+        ? `${monthMeta.label} / ${requestedMaster}`
+        : monthMeta.label;
+      const msg = `${targetLabel} 항목은 ${ttlState.ageMinutes ?? 0}분 전에 수집되어 TTL(${ttlMinutes}분) 이내입니다. 요청을 건너뛰었습니다. (약 ${ttlState.remainingMinutes}분 후 또는 강제 갱신 가능)`;
+      logProgress(`[TTL 스킵] ${msg}`);
+      return {
+        ok: true,
+        status: "skipped",
+        mode: adapter.mode,
+        targetMonth: options.targetMonth,
+        masterCode: requestedMaster,
+        fetchedMasters: 0,
+        fetchedPackages: 0,
+        skippedMasters: requestedMaster ? [requestedMaster] : [],
+        totalDelayMs: 0,
+        durationMs: Date.now() - startedAt,
+        ttlMinutes,
+        remainingTtlMinutes: ttlState.remainingMinutes,
+        message: msg,
+      };
+    }
+  }
+
+  let totalDelayMs = 0;
+  let fetchedMastersCount = 0;
+  let fetchedPackagesCount = 0;
+  const skippedMasters: string[] = [];
+
+  try {
+    logProgress(
+      `[수집 시작] 대상: ${monthMeta.label}${requestedMaster ? ` (${requestedMaster})` : ""} | 모드: ${adapter.mode} | 동시성: 1${force ? " | 강제갱신" : ""}${dryRun ? " | DRY-RUN" : ""}`,
+    );
+
+    // 2. 대표상품 목록 조회
+    const rawMasters = await adapter.fetchMasterProducts({
+      targetMonth: options.targetMonth,
+      startDate: monthMeta.startDate,
+      endDate: monthMeta.endDate,
+    });
+
+    const targetMasters = requestedMaster
+      ? rawMasters.filter((m) => m.master_code === requestedMaster)
+      : rawMasters;
+
+    if (targetMasters.length === 0) {
+      const msg = requestedMaster
+        ? `대표상품 코드(${requestedMaster})를 찾을 수 없습니다.`
+        : `${monthMeta.label} 대표상품 목록이 비어 있습니다.`;
+
+      if (supabase) {
+        await writeCollectLog({
+          supabase,
+          targetMonth: options.targetMonth,
+          masterCode: requestedMaster,
+          status: "error",
+          fetchedCount: 0,
+          message: `[${trigger.toUpperCase()}][${adapter.mode}] ${msg}`,
+        });
+      }
+
+      return {
+        ok: false,
+        status: "error",
+        mode: adapter.mode,
+        targetMonth: options.targetMonth,
+        masterCode: requestedMaster,
+        fetchedMasters: 0,
+        fetchedPackages: 0,
+        skippedMasters: [],
+        totalDelayMs,
+        durationMs: Date.now() - startedAt,
+        ttlMinutes,
+        message: msg,
+        errorCode: "MASTER_NOT_FOUND",
+      };
+    }
+
+    fetchedMastersCount = targetMasters.length;
+
+    if (supabase) {
+      const { error: masterUpsertError } = await supabase
+        .from("master_products")
+        .upsert(targetMasters, { onConflict: "master_code" });
+
+      if (masterUpsertError) {
+        throw new Error(
+          `master_products Upsert 실패: ${masterUpsertError.message}`,
+        );
+      }
+    }
+
+    logProgress(`-> 대표상품 ${targetMasters.length}건 확인 완료`);
+
+    // 3. 대표상품별 순차 수집 (동시성 1 고정 + 랜덤 Jitter + 개별 TTL 체크)
+    for (let index = 0; index < targetMasters.length; index += 1) {
+      const master = targetMasters[index];
+
+      if (supabase && !force && !requestedMaster) {
+        const { data: latestDaily } = await supabase
+          .from("daily_packages")
+          .select("updated_at")
+          .eq("master_code", master.master_code)
+          .gte("departure_date", monthMeta.startDate)
+          .lte("departure_date", monthMeta.endDate)
+          .order("updated_at", { ascending: false })
+          .limit(1);
+
+        const itemTtl = isWithinTtl(
+          latestDaily?.[0]?.updated_at ?? null,
+          ttlMinutes,
+        );
+        if (itemTtl.withinTtl) {
+          skippedMasters.push(master.master_code);
+          logProgress(
+            `   [${index + 1}/${targetMasters.length}] ${master.master_code}: TTL(${ttlMinutes}분) 이내로 스킵`,
+          );
+          continue;
+        }
+      }
+
+      if (!dryRun) {
+        const waitedMs = await waitJitterDelay();
+        totalDelayMs += waitedMs;
+        logProgress(
+          `   [${index + 1}/${targetMasters.length}] ${master.master_code}: 안전 대기 ${waitedMs}ms 후 수집 요청...`,
+        );
+      } else {
+        logProgress(
+          `   [${index + 1}/${targetMasters.length}] ${master.master_code}: [DRY-RUN] 수집 시뮬레이션...`,
+        );
+      }
+
+      const dailyItems = await adapter.fetchDailyPackages({
+        targetMonth: options.targetMonth,
+        startDate: monthMeta.startDate,
+        endDate: monthMeta.endDate,
+        masterCode: master.master_code,
+      });
+
+      if (supabase && dailyItems.length > 0) {
+        const CHUNK_SIZE = 200;
+        for (let offset = 0; offset < dailyItems.length; offset += CHUNK_SIZE) {
+          const chunk = dailyItems.slice(offset, offset + CHUNK_SIZE);
+          const { error: dailyError } = await supabase
+            .from("daily_packages")
+            .upsert(chunk, {
+              onConflict: "master_code,detail_code,departure_date",
+            });
+
+          if (dailyError) {
+            throw new Error(
+              `daily_packages Upsert 실패 (${master.master_code}): ${dailyError.message}`,
+            );
+          }
+        }
+
+        await refreshMasterMinPrice(supabase, master.master_code);
+      }
+
+      fetchedPackagesCount += dailyItems.length;
+      logProgress(
+        `   -> ${master.master_code}: ${dailyItems.length}건 ${dryRun ? "시뮬레이션" : "Upsert"} 완료`,
+      );
+    }
+
+    const durationMs = Date.now() - startedAt;
+    const summaryMsg = `${monthMeta.label}${requestedMaster ? ` (${requestedMaster})` : ""} 수집 완료: 대표 ${fetchedMastersCount}건, 세부 ${fetchedPackagesCount}건${skippedMasters.length > 0 ? `, TTL 스킵 ${skippedMasters.length}개` : ""} (${adapter.mode.toUpperCase()} 모드, 대기 ${(totalDelayMs / 1000).toFixed(1)}초)`;
+
+    if (supabase) {
+      await writeCollectLog({
+        supabase,
+        targetMonth: options.targetMonth,
+        masterCode: requestedMaster,
+        status: "success",
+        fetchedCount: fetchedPackagesCount,
+        message: `[${trigger.toUpperCase()}][${adapter.mode}] ${summaryMsg}`,
+      });
+    }
+
+    logProgress(`[완료] ${summaryMsg}`);
+
+    return {
+      ok: true,
+      status: "success",
+      mode: adapter.mode,
+      targetMonth: options.targetMonth,
+      masterCode: requestedMaster,
+      fetchedMasters: fetchedMastersCount,
+      fetchedPackages: fetchedPackagesCount,
+      skippedMasters,
+      totalDelayMs,
+      durationMs,
+      ttlMinutes,
+      message: summaryMsg,
+    };
+  } catch (error: unknown) {
+    const durationMs = Date.now() - startedAt;
+
+    if (isCircuitBreakerError(error)) {
+      const resultStatus: "blocked" | "error" =
+        error.reason === "NOT_CONFIGURED" ? "error" : "blocked";
+      const logStatus: CollectLogStatus =
+        resultStatus === "blocked" ? "blocked" : "error";
+
+      if (supabase) {
+        await writeCollectLog({
+          supabase,
+          targetMonth: options.targetMonth,
+          masterCode: requestedMaster,
+          status: logStatus,
+          fetchedCount: fetchedPackagesCount,
+          message: `[${trigger.toUpperCase()}][${adapter.mode}][${error.reason}] ${error.message}`,
+        });
+      }
+
+      logProgress(`[Circuit Breaker 중단: ${error.reason}] ${error.message}`);
+
+      return {
+        ok: false,
+        status: resultStatus,
+        mode: adapter.mode,
+        targetMonth: options.targetMonth,
+        masterCode: requestedMaster,
+        fetchedMasters: fetchedMastersCount,
+        fetchedPackages: fetchedPackagesCount,
+        skippedMasters,
+        totalDelayMs,
+        durationMs,
+        ttlMinutes,
+        message: error.message,
+        errorCode: error.reason,
+      };
+    }
+
+    const detail = error instanceof Error ? error.message : String(error);
+    if (supabase) {
+      await writeCollectLog({
+        supabase,
+        targetMonth: options.targetMonth,
+        masterCode: requestedMaster,
+        status: "error",
+        fetchedCount: fetchedPackagesCount,
+        message: `[${trigger.toUpperCase()}][${adapter.mode}] ${detail}`,
+      });
+    }
+
+    logProgress(`[오류] ${detail}`);
+
+    return {
+      ok: false,
+      status: "error",
+      mode: adapter.mode,
+      targetMonth: options.targetMonth,
+      masterCode: requestedMaster,
+      fetchedMasters: fetchedMastersCount,
+      fetchedPackages: fetchedPackagesCount,
+      skippedMasters,
+      totalDelayMs,
+      durationMs,
+      ttlMinutes,
+      message: detail,
+      errorCode: "COLLECT_ERROR",
+    };
+  }
+}
