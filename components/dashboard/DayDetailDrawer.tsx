@@ -6,6 +6,7 @@ import {
   formatKoreanDate,
   formatPrice,
   getBookingStatusBadgeStyle,
+  getMasterAlias,
 } from "@/lib/utils/format";
 
 interface DayDetailDrawerProps {
@@ -107,6 +108,11 @@ export function DayDetailDrawer({
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
+                        {getMasterAlias(item.master_code) && (
+                          <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                            {getMasterAlias(item.master_code)}
+                          </span>
+                        )}
                         <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
                           {item.master_code}
                         </span>

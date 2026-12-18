@@ -91,3 +91,15 @@ export const COLLECT_SAFETY_CONFIG = {
   MAX_DELAY_MS: 3000,
   DEFAULT_TTL_MINUTES: 30,
 } as const;
+
+export const TRACKED_MASTER_ALIASES: Readonly<Record<string, string>> = {
+  MAT1011: "S",
+  MAT1013: "M",
+  MAT1012: "CA",
+};
+
+export const TRACKED_MASTER_CODES: readonly string[] = [
+  "MAT1011",
+  "MAT1013",
+  "MAT1012",
+];

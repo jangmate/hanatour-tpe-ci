@@ -1,4 +1,7 @@
-import { DEFAULT_SEARCH_CONDITIONS } from "@/lib/constants";
+import {
+  DEFAULT_SEARCH_CONDITIONS,
+  TRACKED_MASTER_CODES,
+} from "@/lib/constants";
 import { generateMockDataset } from "@/lib/mockData";
 import type {
   DailyPackageInsert,
@@ -434,7 +437,11 @@ export class LiveHanatourAdapter implements HanatourAdapter {
       for (const item of data.products ?? []) {
         const masterCode = item.rprsProdCd?.trim();
         const title = item.rprsProdNm?.trim();
-        if (!masterCode || !title) {
+        if (
+          !masterCode ||
+          !title ||
+          !TRACKED_MASTER_CODES.includes(masterCode)
+        ) {
           continue;
         }
 

@@ -1,3 +1,5 @@
+import { TRACKED_MASTER_ALIASES } from "../constants";
+
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 export function parseIsoDateParts(
@@ -133,4 +135,19 @@ export function getShortMasterTitle(title: string): string {
     .replace(/^\[중화항공\]\s*/, "")
     .split("#")[0]
     .trim();
+}
+
+export function getMasterAlias(masterCode: string): string | null {
+  return TRACKED_MASTER_ALIASES[masterCode] ?? null;
+}
+
+export function getMasterDisplayName(
+  masterCode: string,
+  fallbackTitle?: string,
+): string {
+  const alias = getMasterAlias(masterCode);
+  if (alias) {
+    return alias;
+  }
+  return getShortMasterTitle(fallbackTitle ?? masterCode);
 }

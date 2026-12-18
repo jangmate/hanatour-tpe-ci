@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { TARGET_MONTHS } from "@/lib/constants";
+import { TARGET_MONTHS, TRACKED_MASTER_CODES } from "@/lib/constants";
 import { generateMockDataset } from "@/lib/mockData";
 import {
   createSupabaseServerClient,
@@ -86,10 +86,13 @@ export async function GET(): Promise<NextResponse<PackagesApiResponse>> {
     const startDate = TARGET_MONTHS[0].startDate;
     const endDate = TARGET_MONTHS[TARGET_MONTHS.length - 1].endDate;
 
+    const trackedCodes = [...TRACKED_MASTER_CODES];
+
     const [masterRes, logsRes] = await Promise.all([
       supabase
         .from("master_products")
         .select("*")
+        .in("master_code", trackedCodes)
         .order("min_price", { ascending: true, nullsFirst: false })
         .order("master_code", { ascending: true }),
       supabase
@@ -116,6 +119,7 @@ export async function GET(): Promise<NextResponse<PackagesApiResponse>> {
       const { data, error } = await supabase
         .from("daily_packages")
         .select("*")
+        .in("master_code", trackedCodes)
         .gte("departure_date", startDate)
         .lte("departure_date", endDate)
         .order("departure_date", { ascending: true })
@@ -138,12 +142,16 @@ export async function GET(): Promise<NextResponse<PackagesApiResponse>> {
       }
     }
 
-    const masterProducts: MasterProduct[] = (masterRes.data ?? []).map(
-      (row) => ({
+    const masterProducts: MasterProduct[] = (masterRes.data ?? [])
+      .map((row) => ({
         ...row,
         tags: Array.isArray(row.tags) ? row.tags : [],
-      }),
-    );
+      }))
+      .sort((a, b) => {
+        const idxA = TRACKED_MASTER_CODES.indexOf(a.master_code);
+        const idxB = TRACKED_MASTER_CODES.indexOf(b.master_code);
+        return (idxA === -1 ? 999 : idxA) - (idxB === -1 ? 999 : idxB);
+      });
 
     if (masterProducts.length === 0 && dailyPackages.length === 0) {
       return NextResponse.json(

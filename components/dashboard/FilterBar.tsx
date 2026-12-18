@@ -6,7 +6,10 @@ import {
   type DashboardFilters,
   type DashboardViewMode,
 } from "@/lib/utils/filters";
-import { getShortMasterTitle } from "@/lib/utils/format";
+import {
+  getMasterAlias,
+  getMasterDisplayName,
+} from "@/lib/utils/format";
 
 interface FilterBarProps {
   viewMode: DashboardViewMode;
@@ -315,19 +318,28 @@ export function FilterBar({
             const selected = filters.selectedMasterCodes.includes(
               master.master_code,
             );
+            const alias = getMasterAlias(master.master_code);
+            const displayName = getMasterDisplayName(
+              master.master_code,
+              master.title,
+            );
             return (
               <button
                 key={master.master_code}
                 type="button"
                 onClick={() => toggleMasterCode(master.master_code)}
-                title={master.title}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                title={
+                  alias
+                    ? `${alias} · ${master.title} (${master.master_code})`
+                    : `${master.title} (${master.master_code})`
+                }
+                className={`rounded-lg border px-3 py-1 text-xs font-semibold transition ${
                   selected
                     ? "border-blue-600 bg-blue-50 text-blue-700"
                     : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                 }`}
               >
-                {getShortMasterTitle(master.title)}
+                {displayName}
               </button>
             );
           })}

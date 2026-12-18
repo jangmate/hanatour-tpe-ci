@@ -12,6 +12,8 @@ import {
   formatPrice,
   formatShortMonthDay,
   getBookingStatusBadgeStyle,
+  getMasterAlias,
+  getMasterDisplayName,
   getShortMasterTitle,
   getWeekdayIndex,
   getWeekdayLabel,
@@ -284,13 +286,26 @@ export function MatrixTableView({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {productRows.map(({ master, rowMinPrice }) => (
+              {productRows.map(({ master, rowMinPrice }) => {
+                const alias = getMasterAlias(master.master_code);
+                const displayName = getMasterDisplayName(
+                  master.master_code,
+                  master.title,
+                );
+                return (
                 <tr key={master.master_code} className="group hover:bg-slate-50/60">
                   <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3.5 py-2.5 align-top group-hover:bg-slate-50">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                        {master.master_code}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {alias && (
+                          <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            {alias}
+                          </span>
+                        )}
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                          {master.master_code}
+                        </span>
+                      </div>
                       {master.rating !== null && (
                         <span className="text-[11px] font-semibold text-amber-600">
                           ★ {master.rating.toFixed(1)}
@@ -301,7 +316,9 @@ export function MatrixTableView({
                       className="mt-1 line-clamp-2 text-xs font-semibold leading-snug text-slate-900"
                       title={master.title}
                     >
-                      {getShortMasterTitle(master.title)}
+                      {alias
+                        ? `${displayName} · ${getShortMasterTitle(master.title)}`
+                        : displayName}
                     </p>
                     <p className="mt-1 font-mono text-[11px] font-bold text-emerald-700">
                       최저 {formatPrice(rowMinPrice)}
@@ -380,7 +397,8 @@ export function MatrixTableView({
                     );
                   })}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

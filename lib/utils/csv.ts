@@ -1,4 +1,5 @@
 import type { EnrichedDailyPackage } from "./filters";
+import { getMasterAlias } from "./format";
 
 export function escapeCsvCell(
   value: string | number | null | undefined,
@@ -16,6 +17,7 @@ export function escapeCsvCell(
 const CSV_HEADERS = [
   "출발일",
   "요일",
+  "구분",
   "대표상품코드",
   "대표상품명",
   "세부상품코드",
@@ -35,6 +37,7 @@ export function buildPackagesCsv(rows: EnrichedDailyPackage[]): string {
       [
         row.departure_date,
         row.weekdayLabel,
+        getMasterAlias(row.master_code) ?? "",
         row.master_code,
         row.masterTitle,
         row.detail_code,
