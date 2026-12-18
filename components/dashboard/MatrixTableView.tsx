@@ -1,51 +1,49 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { TARGET_MONTHS } from "@/lib/constants";
-import type { MasterProduct, TargetMonth } from "@/lib/types";
-import type {
-  EnrichedDailyPackage,
-  MatrixSortOption,
-} from "@/lib/utils/filters";
+import {
+  PRODUCT_PAIRS,
+  TARGET_MONTHS,
+  TIER_ORDER,
+  type TierCode,
+} from "@/lib/constants";
+import type { TargetMonth } from "@/lib/types";
+import {
+  buildComparisonIndex,
+  buildComparisonKey,
+  type DateTierComparison,
+  getDiffBadgeInfo,
+  summarizeComparisons,
+} from "@/lib/utils/comparison";
+import type { EnrichedDailyPackage } from "@/lib/utils/filters";
 import {
   formatCompactPrice,
   formatPrice,
   formatShortMonthDay,
-  getBookingStatusBadgeStyle,
-  getMasterAlias,
-  getMasterDisplayName,
-  getShortMasterTitle,
   getWeekdayIndex,
   getWeekdayLabel,
 } from "@/lib/utils/format";
 
 interface MatrixTableViewProps {
   activeMonth: TargetMonth;
+  selectedTiersFilter: TierCode[];
   packages: EnrichedDailyPackage[];
-  masterProducts: MasterProduct[];
   hasActiveFilters: boolean;
   onSelectMonth: (month: TargetMonth) => void;
-  onSelectCell: (dateStr: string, masterCode: string) => void;
+  onSelectCell: (dateStr: string, tier: TierCode) => void;
   onResetFilters: () => void;
-}
-
-interface CellGroup {
-  items: EnrichedDailyPackage[];
-  minPrice: number;
-  bestStatus: string;
 }
 
 export function MatrixTableView({
   activeMonth,
+  selectedTiersFilter,
   packages,
-  masterProducts,
   hasActiveFilters,
   onSelectMonth,
   onSelectCell,
   onResetFilters,
 }: MatrixTableViewProps) {
   const [scope, setScope] = useState<"month" | "all">("month");
-  const [sortBy, setSortBy] = useState<MatrixSortOption>("min-price-asc");
 
   const activeMonthMeta =
     TARGET_MONTHS.find((m) => m.code === activeMonth) ?? TARGET_MONTHS[0];
@@ -58,92 +56,46 @@ export function MatrixTableView({
     return packages.filter((p) => p.departure_date.startsWith(prefix));
   }, [packages, scope, activeMonthMeta]);
 
-  const {
-    dateColumns,
-    productRows,
-    cellMap,
-    colMinPrices,
-    globalMinPrice,
-  } = useMemo(() => {
+  const { dateColumns, tierRows, comparisonMap } = useMemo(() => {
+    const map = buildComparisonIndex(scopedPackages);
     const dateSet = new Set<string>();
-    const map = new Map<string, CellGroup>();
-    const rowMinMap = new Map<string, number>();
+    const activeTierSet =
+      selectedTiersFilter.length > 0 ? new Set(selectedTiersFilter) : null;
 
-    for (const pkg of scopedPackages) {
-      dateSet.add(pkg.departure_date);
-      const cellKey = `${pkg.master_code}__${pkg.departure_date}`;
-      const existing = map.get(cellKey);
-      if (existing) {
-        existing.items.push(pkg);
-      } else {
-        map.set(cellKey, {
-          items: [pkg],
-          minPrice: pkg.price,
-          bestStatus: pkg.booking_status,
-        });
+    for (const comp of map.values()) {
+      if (activeTierSet && !activeTierSet.has(comp.tier)) {
+        continue;
       }
-
-      const prevRowMin = rowMinMap.get(pkg.master_code);
-      if (prevRowMin === undefined || pkg.price < prevRowMin) {
-        rowMinMap.set(pkg.master_code, pkg.price);
-      }
-    }
-
-    for (const group of map.values()) {
-      group.items.sort((a, b) => a.price - b.price);
-      group.minPrice = group.items[0].price;
-      group.bestStatus = group.items[0].booking_status;
+      dateSet.add(comp.dateStr);
     }
 
     const sortedDates = Array.from(dateSet).sort();
 
-    const colMins = new Map<string, number>();
-    let overallMin: number | null = null;
-    for (const dateStr of sortedDates) {
-      let colMin: number | null = null;
-      for (const master of masterProducts) {
-        const group = map.get(`${master.master_code}__${dateStr}`);
-        if (!group) continue;
-        if (colMin === null || group.minPrice < colMin) {
-          colMin = group.minPrice;
+    const rows = TIER_ORDER.filter(
+      (tier) => !activeTierSet || activeTierSet.has(tier),
+    )
+      .map((tier) => {
+        const pair = PRODUCT_PAIRS.find((p) => p.tier === tier)!;
+        const comps: DateTierComparison[] = [];
+        for (const dateStr of sortedDates) {
+          const comp = map.get(buildComparisonKey(dateStr, tier));
+          if (comp) comps.push(comp);
         }
-        if (overallMin === null || group.minPrice < overallMin) {
-          overallMin = group.minPrice;
-        }
-      }
-      if (colMin !== null) {
-        colMins.set(dateStr, colMin);
-      }
-    }
-
-    const rows = masterProducts
-      .filter((m) => rowMinMap.has(m.master_code))
-      .map((m) => ({
-        master: m,
-        rowMinPrice: rowMinMap.get(m.master_code) ?? Infinity,
-      }));
-
-    rows.sort((a, b) => {
-      switch (sortBy) {
-        case "min-price-asc":
-          return a.rowMinPrice - b.rowMinPrice;
-        case "min-price-desc":
-          return b.rowMinPrice - a.rowMinPrice;
-        case "rating-desc":
-          return (b.master.rating ?? 0) - (a.master.rating ?? 0);
-        case "title-asc":
-          return a.master.title.localeCompare(b.master.title, "ko");
-      }
-    });
+        return {
+          tier,
+          pair,
+          stats: summarizeComparisons(comps),
+          hasData: comps.length > 0,
+        };
+      })
+      .filter((row) => row.hasData);
 
     return {
       dateColumns: sortedDates,
-      productRows: rows,
-      cellMap: map,
-      colMinPrices: colMins,
-      globalMinPrice: overallMin,
+      tierRows: rows,
+      comparisonMap: map,
     };
-  }, [scopedPackages, masterProducts, sortBy]);
+  }, [scopedPackages, selectedTiersFilter]);
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
@@ -194,51 +146,41 @@ export function MatrixTableView({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <label
-            htmlFor="matrix-sort"
-            className="text-xs font-medium text-slate-500"
-          >
-            정렬:
-          </label>
-          <select
-            id="matrix-sort"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as MatrixSortOption)}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:border-blue-500 focus:outline-none"
-          >
-            <option value="min-price-asc">최저가 낮은순</option>
-            <option value="min-price-desc">최저가 높은순</option>
-            <option value="rating-desc">평점 높은순</option>
-            <option value="title-asc">상품명순</option>
-          </select>
-        </div>
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded border-2 border-emerald-500 bg-emerald-100" />
-            전체 최저가
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded border border-emerald-300 bg-emerald-50" />
-            해당 날짜 최저가
-          </span>
-        </div>
-        <span>
-          표시 상품 {productRows.length}개 · 출발일 {dateColumns.length}일 · 셀
-          클릭 시 상세 보기
+        <span className="text-xs text-slate-500">
+          등급 {tierRows.length}개 · 출발일 {dateColumns.length}일 · 셀 클릭 시
+          상세 비교
         </span>
       </div>
 
-      {productRows.length === 0 || dateColumns.length === 0 ? (
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+            모두 -N만
+          </span>
+          우리(모두투어) 저렴
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+            하나 -N만
+          </span>
+          하나투어 저렴
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+            동일가
+          </span>
+          동일 가격
+        </span>
+      </div>
+
+      {tierRows.length === 0 || dateColumns.length === 0 ? (
         <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 py-14 text-center">
           <p className="text-sm font-semibold text-slate-700">
-            비교표에 표시할 상품이 없습니다.
+            비교표에 표시할 데이터가 없습니다.
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            다른 월이나 1~6월 전체 보기를 선택하거나 필터를 완화해 보세요.
+            다른 월이나 1~6월 전체 보기를 선택하거나, 상단 [갱신] 버튼으로
+            수집해 보세요.
           </p>
           {hasActiveFilters && (
             <button
@@ -255,8 +197,8 @@ export function MatrixTableView({
           <table className="min-w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
-                <th className="sticky left-0 z-20 min-w-[200px] border-r border-slate-200 bg-slate-50 px-3.5 py-2.5 font-semibold text-slate-700 sm:min-w-[240px]">
-                  대표상품 (행 최저가)
+                <th className="sticky left-0 z-20 min-w-[205px] border-r border-slate-200 bg-slate-50 px-3.5 py-2.5 font-semibold text-slate-700 sm:min-w-[240px]">
+                  상품 등급 (하나 ↔ 모두 비교)
                 </th>
                 {dateColumns.map((dateStr) => {
                   const weekdayIdx = getWeekdayIndex(dateStr);
@@ -264,7 +206,7 @@ export function MatrixTableView({
                   return (
                     <th
                       key={dateStr}
-                      className="min-w-[96px] border-r border-slate-100 px-2.5 py-2 text-center font-semibold last:border-r-0"
+                      className="min-w-[104px] border-r border-slate-100 px-2.5 py-2 text-center font-semibold last:border-r-0"
                     >
                       <div className="font-mono text-slate-800">
                         {formatShortMonthDay(dateStr)}
@@ -286,51 +228,47 @@ export function MatrixTableView({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {productRows.map(({ master, rowMinPrice }) => {
-                const alias = getMasterAlias(master.master_code);
-                const displayName = getMasterDisplayName(
-                  master.master_code,
-                  master.title,
-                );
-                return (
-                <tr key={master.master_code} className="group hover:bg-slate-50/60">
-                  <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3.5 py-2.5 align-top group-hover:bg-slate-50">
+              {tierRows.map(({ tier, pair, stats }) => (
+                <tr key={tier} className="group hover:bg-slate-50/60">
+                  <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3.5 py-3 align-top group-hover:bg-slate-50">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        {alias && (
-                          <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                            {alias}
-                          </span>
-                        )}
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                          {master.master_code}
+                      <span className="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-extrabold text-white">
+                        {tier}
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold text-slate-600">
+                        모두 {stats.modeCheaperCount}승 · 하나{" "}
+                        {stats.hanaCheaperCount}승
+                      </span>
+                    </div>
+
+                    <div className="mt-2 space-y-0.5 text-[11px]">
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium text-violet-700">
+                          하나 ({pair.hanatourMasterCode})
+                        </span>
+                        <span className="font-mono font-bold text-slate-800">
+                          {formatPrice(stats.hanaMinPrice)}
                         </span>
                       </div>
-                      {master.rating !== null && (
-                        <span className="text-[11px] font-semibold text-amber-600">
-                          ★ {master.rating.toFixed(1)}
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium text-teal-700">
+                          모두 ({pair.modetourProductCode2})
                         </span>
-                      )}
+                        <span className="font-mono font-bold text-slate-800">
+                          {formatPrice(stats.modeMinPrice)}
+                        </span>
+                      </div>
                     </div>
-                    <p
-                      className="mt-1 line-clamp-2 text-xs font-semibold leading-snug text-slate-900"
-                      title={master.title}
-                    >
-                      {alias
-                        ? `${displayName} · ${getShortMasterTitle(master.title)}`
-                        : displayName}
-                    </p>
-                    <p className="mt-1 font-mono text-[11px] font-bold text-emerald-700">
-                      최저 {formatPrice(rowMinPrice)}
-                    </p>
                   </td>
 
                   {dateColumns.map((dateStr) => {
-                    const group = cellMap.get(`${master.master_code}__${dateStr}`);
-                    if (!group) {
+                    const comp = comparisonMap.get(
+                      buildComparisonKey(dateStr, tier),
+                    );
+                    if (!comp) {
                       return (
                         <td
-                          key={`${master.master_code}-${dateStr}`}
+                          key={`${tier}-${dateStr}`}
                           className="border-r border-slate-100 px-2 py-2 text-center text-slate-300 last:border-r-0"
                         >
                           -
@@ -338,67 +276,71 @@ export function MatrixTableView({
                       );
                     }
 
-                    const colMin = colMinPrices.get(dateStr);
-                    const isGlobalLowest =
-                      globalMinPrice !== null &&
-                      group.minPrice === globalMinPrice;
-                    const isColLowest =
-                      colMin !== undefined && group.minPrice === colMin;
-                    const statusStyle = getBookingStatusBadgeStyle(
-                      group.bestStatus,
-                    );
+                    const badge = getDiffBadgeInfo(comp);
+                    const cellStyle =
+                      comp.winner === "modetour"
+                        ? "border-emerald-300 bg-emerald-50/45 hover:border-emerald-500"
+                        : comp.winner === "hanatour"
+                          ? "border-rose-300 bg-rose-50/45 hover:border-rose-500"
+                          : "border-slate-200 bg-slate-50/60 hover:border-blue-400";
 
                     return (
                       <td
-                        key={`${master.master_code}-${dateStr}`}
+                        key={`${tier}-${dateStr}`}
                         className="border-r border-slate-100 p-1.5 align-middle last:border-r-0"
                       >
                         <button
                           type="button"
-                          onClick={() =>
-                            onSelectCell(dateStr, master.master_code)
-                          }
-                          className={`flex w-full flex-col items-center rounded-lg border px-1.5 py-1.5 text-center transition ${
-                            isGlobalLowest
-                              ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/35 hover:bg-emerald-100/70"
-                              : isColLowest
-                                ? "border-emerald-300 bg-emerald-50/60 hover:border-emerald-400"
-                                : "border-transparent bg-slate-50/60 hover:border-blue-300 hover:bg-blue-50/50"
-                          }`}
+                          onClick={() => onSelectCell(dateStr, tier)}
+                          className={`flex w-full flex-col gap-1 rounded-lg border px-2 py-1.5 text-left transition ${cellStyle}`}
                         >
-                          <div className="flex items-center gap-1">
-                            <span className="font-mono text-xs font-bold text-slate-900">
-                              {formatCompactPrice(group.minPrice)}
+                          <div className="flex items-center justify-between gap-1 text-[11px]">
+                            <span className="font-semibold text-violet-700">
+                              하나
                             </span>
-                            {isGlobalLowest && (
-                              <span className="rounded bg-emerald-600 px-1 py-0.5 text-[9px] font-bold text-white">
-                                최저
-                              </span>
-                            )}
+                            <span
+                              className={`font-mono font-bold ${
+                                comp.winner === "hanatour"
+                                  ? "text-rose-700"
+                                  : "text-slate-800"
+                              }`}
+                            >
+                              {comp.hanaMinPrice !== null
+                                ? formatCompactPrice(comp.hanaMinPrice)
+                                : "-"}
+                            </span>
                           </div>
 
-                          <div className="mt-1 flex items-center gap-1">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${statusStyle.badgeClass}`}
-                            >
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${statusStyle.dotClass}`}
-                              />
-                              {statusStyle.shortLabel}
+                          <div className="flex items-center justify-between gap-1 text-[11px]">
+                            <span className="font-semibold text-teal-700">
+                              모두
                             </span>
-                            {group.items.length > 1 && (
-                              <span className="font-mono text-[10px] font-semibold text-slate-500">
-                                +{group.items.length - 1}
-                              </span>
-                            )}
+                            <span
+                              className={`font-mono font-bold ${
+                                comp.winner === "modetour"
+                                  ? "text-emerald-700"
+                                  : "text-slate-800"
+                              }`}
+                            >
+                              {comp.modeMinPrice !== null
+                                ? formatCompactPrice(comp.modeMinPrice)
+                                : "-"}
+                            </span>
+                          </div>
+
+                          <div className="mt-0.5 flex justify-center">
+                            <span
+                              className={`w-full rounded px-1 py-0.5 text-center text-[10px] font-bold ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
                           </div>
                         </button>
                       </td>
                     );
                   })}
                 </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         </div>

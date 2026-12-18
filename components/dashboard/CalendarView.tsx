@@ -1,152 +1,98 @@
 "use client";
 
 import { useMemo } from "react";
-import { TARGET_MONTHS } from "@/lib/constants";
+import {
+  PRODUCT_PAIRS,
+  TARGET_MONTHS,
+  type TierCode,
+} from "@/lib/constants";
 import type { TargetMonth } from "@/lib/types";
+import {
+  buildComparisonIndex,
+  buildComparisonKey,
+  type DateTierComparison,
+  getDiffBadgeInfo,
+  summarizeComparisons,
+} from "@/lib/utils/comparison";
 import type { EnrichedDailyPackage } from "@/lib/utils/filters";
 import {
   formatCompactPrice,
   formatPrice,
-  getBookingStatusBadgeStyle,
-  isBookableStatus,
+  formatPriceDiffCompact,
 } from "@/lib/utils/format";
 
 interface CalendarViewProps {
   activeMonth: TargetMonth;
+  activeTier: TierCode;
+  selectedTiersFilter: TierCode[];
   packages: EnrichedDailyPackage[];
   selectedDate: string | null;
   hasActiveFilters: boolean;
   onSelectMonth: (month: TargetMonth) => void;
-  onSelectDate: (dateStr: string) => void;
+  onSelectTier: (tier: TierCode) => void;
+  onSelectDate: (dateStr: string, tier: TierCode) => void;
   onResetFilters: () => void;
-}
-
-interface DaySummary {
-  dateStr: string;
-  items: EnrichedDailyPackage[];
-  minPrice: number;
-  bestStatus: string;
-  bookableCount: number;
 }
 
 const WEEKDAY_HEADERS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
-function getStatusPriority(status: string): number {
-  switch (status) {
-    case "출발확정":
-      return 0;
-    case "예약가능":
-      return 1;
-    case "예약대기":
-      return 2;
-    case "마감":
-      return 3;
-    default:
-      return 4;
-  }
-}
-
-function pickBestStatus(items: EnrichedDailyPackage[]): string {
-  let best = items[0]?.booking_status ?? "마감";
-  let bestRank = getStatusPriority(best);
-  for (const item of items) {
-    const rank = getStatusPriority(item.booking_status);
-    if (rank < bestRank) {
-      best = item.booking_status;
-      bestRank = rank;
-    }
-  }
-  return best;
-}
-
 export function CalendarView({
   activeMonth,
+  activeTier,
+  selectedTiersFilter,
   packages,
   selectedDate,
   hasActiveFilters,
   onSelectMonth,
+  onSelectTier,
   onSelectDate,
   onResetFilters,
 }: CalendarViewProps) {
   const monthMeta =
     TARGET_MONTHS.find((m) => m.code === activeMonth) ?? TARGET_MONTHS[0];
 
+  const effectiveTier: TierCode =
+    selectedTiersFilter.length === 1 ? selectedTiersFilter[0] : activeTier;
+
+  const comparisonMap = useMemo(
+    () => buildComparisonIndex(packages),
+    [packages],
+  );
+
   const monthTabsMeta = useMemo(() => {
     return TARGET_MONTHS.map((m) => {
       const prefix = `${m.year}-${String(m.month).padStart(2, "0")}`;
-      const items = packages.filter((p) => p.departure_date.startsWith(prefix));
-      const uniqueDates = new Set(items.map((p) => p.departure_date));
-      const minPrice =
-        items.length > 0 ? Math.min(...items.map((p) => p.price)) : null;
-
+      const monthComps: DateTierComparison[] = [];
+      for (const comp of comparisonMap.values()) {
+        if (comp.tier === effectiveTier && comp.dateStr.startsWith(prefix)) {
+          monthComps.push(comp);
+        }
+      }
+      const stats = summarizeComparisons(monthComps);
       return {
         ...m,
-        count: items.length,
-        dateCount: uniqueDates.size,
-        minPrice,
+        dateCount: monthComps.length,
+        modeCheaperCount: stats.modeCheaperCount,
+        hanaCheaperCount: stats.hanaCheaperCount,
       };
     });
-  }, [packages]);
+  }, [comparisonMap, effectiveTier]);
 
-  const { daySummaries, monthMinPrice, monthAvgPrice, bookableDayCount, monthCount } =
-    useMemo(() => {
-      const prefix = `${monthMeta.year}-${String(monthMeta.month).padStart(2, "0")}`;
-      const monthItems = packages.filter((p) =>
-        p.departure_date.startsWith(prefix),
-      );
+  const { dayComparisons, summaryStats } = useMemo(() => {
+    const prefix = `${monthMeta.year}-${String(monthMeta.month).padStart(2, "0")}`;
+    const map = new Map<string, DateTierComparison>();
 
-      const grouped = new Map<string, EnrichedDailyPackage[]>();
-      for (const item of monthItems) {
-        const list = grouped.get(item.departure_date);
-        if (list) {
-          list.push(item);
-        } else {
-          grouped.set(item.departure_date, [item]);
-        }
+    for (const comp of comparisonMap.values()) {
+      if (comp.tier === effectiveTier && comp.dateStr.startsWith(prefix)) {
+        map.set(comp.dateStr, comp);
       }
+    }
 
-      const summaries = new Map<string, DaySummary>();
-      let minPrice: number | null = null;
-      let priceSum = 0;
-      let bookableDays = 0;
-
-      for (const [dateStr, items] of grouped.entries()) {
-        const sorted = [...items].sort((a, b) => a.price - b.price);
-        const dayMin = sorted[0].price;
-        const bookableCount = sorted.filter((i) =>
-          isBookableStatus(i.booking_status),
-        ).length;
-        if (bookableCount > 0) {
-          bookableDays += 1;
-        }
-        if (minPrice === null || dayMin < minPrice) {
-          minPrice = dayMin;
-        }
-
-        summaries.set(dateStr, {
-          dateStr,
-          items: sorted,
-          minPrice: dayMin,
-          bestStatus: pickBestStatus(sorted),
-          bookableCount,
-        });
-      }
-
-      for (const item of monthItems) {
-        priceSum += item.price;
-      }
-
-      const avgPrice =
-        monthItems.length > 0 ? Math.round(priceSum / monthItems.length) : null;
-
-      return {
-        daySummaries: summaries,
-        monthMinPrice: minPrice,
-        monthAvgPrice: avgPrice,
-        bookableDayCount: bookableDays,
-        monthCount: monthItems.length,
-      };
-    }, [packages, monthMeta]);
+    return {
+      dayComparisons: map,
+      summaryStats: summarizeComparisons(map.values()),
+    };
+  }, [comparisonMap, effectiveTier, monthMeta]);
 
   const calendarCells = useMemo(() => {
     const daysInMonth = new Date(
@@ -174,10 +120,54 @@ export function CalendarView({
     return cells;
   }, [monthMeta]);
 
+  const activePair = PRODUCT_PAIRS.find((p) => p.tier === effectiveTier);
+
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      {/* 등급 비교 탭 + 월 탭 */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {PRODUCT_PAIRS.map((pair) => {
+            const active = pair.tier === effectiveTier;
+            const disabled =
+              selectedTiersFilter.length > 0 &&
+              !selectedTiersFilter.includes(pair.tier);
+            return (
+              <button
+                key={pair.tier}
+                type="button"
+                disabled={disabled}
+                onClick={() => onSelectTier(pair.tier)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                  active
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : disabled
+                      ? "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {pair.tier} 비교
+              </button>
+            );
+          })}
+        </div>
+
+        {activePair && (
+          <p className="text-[11px] font-medium text-slate-500">
+            하나투어{" "}
+            <code className="font-mono text-slate-700">
+              {activePair.hanatourMasterCode}
+            </code>{" "}
+            ↔ 모두투어{" "}
+            <code className="font-mono text-slate-700">
+              {activePair.modetourProductCode2}
+            </code>
+          </p>
+        )}
+      </div>
+
       {/* 월 탭 */}
-      <div className="flex gap-2 overflow-x-auto pb-2">
+      <div className="mt-3 flex gap-2 overflow-x-auto pb-2">
         {monthTabsMeta.map((tab) => {
           const active = tab.code === activeMonth;
           return (
@@ -193,45 +183,57 @@ export function CalendarView({
             >
               <span className="text-xs font-bold">{tab.label}</span>
               <span className="mt-0.5 font-mono text-[11px] text-slate-500">
-                {tab.minPrice !== null
-                  ? `최저 ${formatCompactPrice(tab.minPrice)} · ${tab.dateCount}일`
-                  : "해당 없음"}
+                {tab.dateCount > 0
+                  ? `모두 ${tab.modeCheaperCount}승 · 하나 ${tab.hanaCheaperCount}승`
+                  : "미수집 / 없음"}
               </span>
             </button>
           );
         })}
       </div>
 
-      {/* 월간 요약 스트립 */}
+      {/* 월간 비교 요약 스트립 */}
       <div className="mt-3 grid grid-cols-2 gap-2.5 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-4">
         <div>
-          <p className="text-[11px] font-medium text-slate-500">
-            {monthMeta.shortLabel} 최저가
+          <p className="text-[11px] font-medium text-emerald-700">
+            모두(우리) 더 저렴
           </p>
           <p className="mt-0.5 font-mono text-sm font-bold text-emerald-700 sm:text-base">
-            {formatPrice(monthMinPrice)}
+            {summaryStats.modeCheaperCount}일
+            {summaryStats.avgModeSave !== null && (
+              <span className="ml-1 text-xs font-medium">
+                (평균 -{formatPriceDiffCompact(summaryStats.avgModeSave)})
+              </span>
+            )}
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-medium text-slate-500">평균 상품가</p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900 sm:text-base">
-            {formatPrice(monthAvgPrice)}
+          <p className="text-[11px] font-medium text-rose-700">
+            하나투어 더 저렴
+          </p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-rose-700 sm:text-base">
+            {summaryStats.hanaCheaperCount}일
+            {summaryStats.avgHanaSave !== null && (
+              <span className="ml-1 text-xs font-medium">
+                (평균 -{formatPriceDiffCompact(summaryStats.avgHanaSave)})
+              </span>
+            )}
           </p>
         </div>
         <div>
           <p className="text-[11px] font-medium text-slate-500">
-            예약가능/확정 일수
+            {monthMeta.shortLabel} 하나 최저가
           </p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-blue-700 sm:text-base">
-            {bookableDayCount}일
+          <p className="mt-0.5 font-mono text-sm font-bold text-violet-700 sm:text-base">
+            {formatPrice(summaryStats.hanaMinPrice)}
           </p>
         </div>
         <div>
           <p className="text-[11px] font-medium text-slate-500">
-            필터된 세부상품
+            {monthMeta.shortLabel} 모두 최저가
           </p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900 sm:text-base">
-            {monthCount}건
+          <p className="mt-0.5 font-mono text-sm font-bold text-teal-700 sm:text-base">
+            {formatPrice(summaryStats.modeMinPrice)}
           </p>
         </div>
       </div>
@@ -240,28 +242,35 @@ export function CalendarView({
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" /> 출발확정
+            <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              모두 -N만
+            </span>
+            우리 상품 더 저렴
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-blue-500" /> 예약가능
+            <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              하나 -N만
+            </span>
+            하나투어 더 저렴
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-amber-500" /> 예약대기
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-slate-400" /> 마감
+            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+              동일가
+            </span>
+            가격 동일
           </span>
         </div>
-        <span>날짜 칸을 클릭하면 세부 상품 목록이 열립니다.</span>
+        <span>날짜 칸 클릭 시 S·M·CA 전체 비교 및 상세 열림</span>
       </div>
 
-      {monthCount === 0 ? (
+      {dayComparisons.size === 0 ? (
         <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 py-14 text-center">
           <p className="text-sm font-semibold text-slate-700">
-            {monthMeta.label}에 조건에 맞는 상품이 없습니다.
+            {monthMeta.label} ({effectiveTier})에 표시할 비교 데이터가 없습니다.
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            필터를 완화하거나 다른 월을 선택해 보세요.
+            상단 월 카드의 [갱신] 버튼으로 해당 월을 수집하거나 필터를 완화해
+            보세요.
           </p>
           {hasActiveFilters && (
             <button
@@ -300,43 +309,38 @@ export function CalendarView({
                 return (
                   <div
                     key={`empty-${index}`}
-                    className="min-h-[78px] rounded-xl bg-slate-50/50 sm:min-h-[96px]"
+                    className="min-h-[96px] rounded-xl bg-slate-50/50 sm:min-h-[112px]"
                   />
                 );
               }
 
-              const summary = daySummaries.get(cell.dateStr);
+              const comp = dayComparisons.get(cell.dateStr);
               const weekdayIdx = index % 7;
               const isSelected = selectedDate === cell.dateStr;
-              const isMonthLowest =
-                summary !== undefined &&
-                monthMinPrice !== null &&
-                summary.minPrice === monthMinPrice;
+              const badge = comp ? getDiffBadgeInfo(comp) : null;
 
-              const statusStyle = summary
-                ? getBookingStatusBadgeStyle(summary.bestStatus)
-                : null;
+              const cellBg = !comp
+                ? "cursor-default border-slate-100 bg-slate-50/40 text-slate-300"
+                : isSelected
+                  ? "border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/30"
+                  : comp.winner === "modetour"
+                    ? "border-emerald-300 bg-emerald-50/35 hover:border-emerald-500"
+                    : comp.winner === "hanatour"
+                      ? "border-rose-300 bg-rose-50/35 hover:border-rose-500"
+                      : "border-slate-200 bg-white hover:border-blue-400";
 
               return (
                 <button
-                  key={cell.dateStr}
+                  key={buildComparisonKey(cell.dateStr, effectiveTier)}
                   type="button"
-                  disabled={!summary}
-                  onClick={() => summary && onSelectDate(cell.dateStr!)}
-                  className={`flex min-h-[78px] flex-col justify-between rounded-xl border p-1.5 text-left transition sm:min-h-[96px] sm:p-2.5 ${
-                    !summary
-                      ? "cursor-default border-slate-100 bg-slate-50/40 text-slate-300"
-                      : isSelected
-                        ? "border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/30"
-                        : isMonthLowest
-                          ? "border-emerald-500 bg-emerald-50/50 ring-1 ring-emerald-500/30 hover:bg-emerald-50"
-                          : "border-slate-200 bg-white hover:border-blue-400 hover:shadow-sm"
-                  }`}
+                  disabled={!comp}
+                  onClick={() => comp && onSelectDate(cell.dateStr!, effectiveTier)}
+                  className={`flex min-h-[96px] flex-col justify-between rounded-xl border p-1.5 text-left transition sm:min-h-[112px] sm:p-2.5 ${cellBg}`}
                 >
                   <div className="flex w-full items-center justify-between gap-1">
                     <span
                       className={`text-xs font-bold sm:text-sm ${
-                        !summary
+                        !comp
                           ? "text-slate-300"
                           : weekdayIdx === 0
                             ? "text-rose-600"
@@ -348,38 +352,48 @@ export function CalendarView({
                       {cell.day}
                     </span>
 
-                    {isMonthLowest && (
-                      <span className="rounded bg-emerald-600 px-1 py-0.5 text-[9px] font-bold text-white sm:px-1.5 sm:text-[10px]">
-                        최저
+                    {badge && (
+                      <span
+                        className={`rounded px-1 py-0.5 text-[9px] font-bold sm:px-1.5 sm:text-[10px] ${badge.className}`}
+                      >
+                        {badge.label}
                       </span>
                     )}
                   </div>
 
-                  {summary && statusStyle ? (
-                    <div className="mt-1 space-y-1">
-                      <p className="font-mono text-[11px] font-bold tracking-tight text-slate-900 sm:hidden">
-                        {formatCompactPrice(summary.minPrice)}
-                      </p>
-                      <p className="hidden font-mono text-xs font-bold tracking-tight text-slate-900 sm:block">
-                        {formatPrice(summary.minPrice)}
-                      </p>
-
-                      <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded px-1 py-0.5 text-[9px] font-semibold sm:px-1.5 sm:text-[10px] ${statusStyle.badgeClass}`}
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${statusStyle.dotClass}`}
-                          />
-                          <span className="hidden sm:inline">
-                            {summary.bestStatus}
-                          </span>
-                          <span className="sm:hidden">
-                            {statusStyle.shortLabel}
-                          </span>
+                  {comp ? (
+                    <div className="mt-1.5 space-y-1 text-[10px] sm:text-xs">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-semibold text-violet-700">
+                          하나
                         </span>
-                        <span className="hidden font-mono text-[10px] text-slate-500 sm:inline">
-                          {summary.items.length}건
+                        <span
+                          className={`font-mono font-bold ${
+                            comp.winner === "hanatour"
+                              ? "text-rose-700"
+                              : "text-slate-800"
+                          }`}
+                        >
+                          {comp.hanaMinPrice !== null
+                            ? formatCompactPrice(comp.hanaMinPrice)
+                            : "-"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-semibold text-teal-700">
+                          모두
+                        </span>
+                        <span
+                          className={`font-mono font-bold ${
+                            comp.winner === "modetour"
+                              ? "text-emerald-700"
+                              : "text-slate-800"
+                          }`}
+                        >
+                          {comp.modeMinPrice !== null
+                            ? formatCompactPrice(comp.modeMinPrice)
+                            : "-"}
                         </span>
                       </div>
                     </div>

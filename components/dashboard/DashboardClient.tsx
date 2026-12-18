@@ -4,8 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PackagesApiResponse } from "@/app/api/packages/route";
 import { SetupStatusCard } from "@/components/SetupStatusCard";
 import type { SafeCollectResult } from "@/lib/collector/service";
-import { DEFAULT_SEARCH_CONDITIONS, TARGET_MONTHS } from "@/lib/constants";
+import {
+  DEFAULT_SEARCH_CONDITIONS,
+  TARGET_MONTHS,
+  type TierCode,
+} from "@/lib/constants";
 import type { TargetMonth } from "@/lib/types";
+import {
+  buildComparisonIndex,
+  summarizeComparisons,
+} from "@/lib/utils/comparison";
 import { downloadPackagesCsv } from "@/lib/utils/csv";
 import {
   countActiveFilters,
@@ -15,7 +23,7 @@ import {
   type DashboardFilters,
   type DashboardViewMode,
 } from "@/lib/utils/filters";
-import { formatPrice } from "@/lib/utils/format";
+import { formatPrice, formatPriceDiffCompact } from "@/lib/utils/format";
 import { CalendarView } from "./CalendarView";
 import {
   type CollectFeedback,
@@ -69,12 +77,13 @@ export function DashboardClient() {
 
   const [viewMode, setViewMode] = useState<DashboardViewMode>("calendar");
   const [activeMonth, setActiveMonth] = useState<TargetMonth>("202701");
+  const [activeTier, setActiveTier] = useState<TierCode>("S");
   const [filters, setFilters] = useState<DashboardFilters>(
     DEFAULT_DASHBOARD_FILTERS,
   );
   const [drawerState, setDrawerState] = useState<{
     dateStr: string;
-    masterCode: string | null;
+    tier: TierCode | null;
   } | null>(null);
 
   const [collectingMonth, setCollectingMonth] = useState<TargetMonth | null>(
@@ -144,10 +153,6 @@ export function DashboardClient() {
     };
   }, [fetchPackages]);
 
-  const masterProducts = useMemo(
-    () => payload?.masterProducts ?? [],
-    [payload],
-  );
   const collectLogs = useMemo(() => payload?.collectLogs ?? [], [payload]);
 
   const enrichedPackages = useMemo(() => {
@@ -159,6 +164,11 @@ export function DashboardClient() {
     () => filterPackages(enrichedPackages, filters),
     [enrichedPackages, filters],
   );
+
+  const overallStats = useMemo(() => {
+    const compMap = buildComparisonIndex(filteredPackages);
+    return summarizeComparisons(compMap.values());
+  }, [filteredPackages]);
 
   const { monthTotalCounts, monthFilteredCounts } = useMemo(() => {
     const totals = {} as Record<TargetMonth, number>;
@@ -176,11 +186,6 @@ export function DashboardClient() {
 
     return { monthTotalCounts: totals, monthFilteredCounts: filtereds };
   }, [enrichedPackages, filteredPackages]);
-
-  const overallLowestPrice = useMemo(() => {
-    if (filteredPackages.length === 0) return null;
-    return Math.min(...filteredPackages.map((p) => p.price));
-  }, [filteredPackages]);
 
   const drawerItems = useMemo(() => {
     if (!drawerState) return [];
@@ -206,6 +211,7 @@ export function DashboardClient() {
           },
           body: JSON.stringify({
             targetMonth: month,
+            provider: "all",
             force,
           }),
         });
@@ -334,16 +340,15 @@ export function DashboardClient() {
                 중화항공 ({DEFAULT_SEARCH_CONDITIONS.depAirCds})
               </span>
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                {TARGET_MONTHS[0].label} ~{" "}
-                {TARGET_MONTHS[TARGET_MONTHS.length - 1].label}
+                S · M · CA 1:1 비교
               </span>
             </div>
             <h1 className="mt-2.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              하나투어(중화항공) 패키지 일자별 상품가 비교
+              하나투어 vs 모두투어 패키지 일자별 가격 비교
             </h1>
             <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-              인천·김포 출발 대만 타이베이 패키지 대표상품 및 일자별 가격·예약상태를
-              캘린더와 매트릭스 테이블로 비교합니다.
+              S · M · CA 3개 등급에 대해 하나투어와 모두투어(우리 상품)의 일자별
+              상품가와 차액을 한눈에 비교합니다.
             </p>
           </div>
 
@@ -358,32 +363,48 @@ export function DashboardClient() {
           </div>
         </div>
 
-        {/* 요약 KPI */}
-        <div className="mt-4 grid grid-cols-3 gap-2.5 border-t border-slate-100 pt-4 sm:gap-4">
-          <div className="rounded-xl bg-slate-50 px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-slate-500">대표상품</p>
-            <p className="mt-0.5 font-mono text-base font-bold text-slate-900 sm:text-lg">
-              {masterProducts.length}개
-            </p>
-          </div>
-          <div className="rounded-xl bg-slate-50 px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-slate-500">
-              필터 결과 / 전체
-            </p>
-            <p className="mt-0.5 font-mono text-base font-bold text-slate-900 sm:text-lg">
-              {filteredPackages.length}
-              <span className="text-xs font-normal text-slate-500">
-                {" "}
-                / {enrichedPackages.length}건
-              </span>
-            </p>
-          </div>
+        {/* 비교 요약 KPI */}
+        <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4 sm:gap-4">
           <div className="rounded-xl bg-emerald-50/70 px-3.5 py-2.5">
             <p className="text-[11px] font-medium text-emerald-700">
-              조회 조건 최저가
+              모두(우리) 저렴 (전체 비교)
             </p>
             <p className="mt-0.5 font-mono text-base font-bold text-emerald-700 sm:text-lg">
-              {formatPrice(overallLowestPrice)}
+              {overallStats.modeCheaperCount}건
+              {overallStats.avgModeSave !== null && (
+                <span className="ml-1 text-xs font-medium">
+                  (평균 -{formatPriceDiffCompact(overallStats.avgModeSave)})
+                </span>
+              )}
+            </p>
+          </div>
+          <div className="rounded-xl bg-rose-50/70 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-rose-700">
+              하나투어 저렴 (전체 비교)
+            </p>
+            <p className="mt-0.5 font-mono text-base font-bold text-rose-700 sm:text-lg">
+              {overallStats.hanaCheaperCount}건
+              {overallStats.avgHanaSave !== null && (
+                <span className="ml-1 text-xs font-medium">
+                  (평균 -{formatPriceDiffCompact(overallStats.avgHanaSave)})
+                </span>
+              )}
+            </p>
+          </div>
+          <div className="rounded-xl bg-slate-50 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-violet-700">
+              하나투어 최저가
+            </p>
+            <p className="mt-0.5 font-mono text-base font-bold text-slate-900 sm:text-lg">
+              {formatPrice(overallStats.hanaMinPrice)}
+            </p>
+          </div>
+          <div className="rounded-xl bg-slate-50 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-teal-700">
+              모두투어(우리) 최저가
+            </p>
+            <p className="mt-0.5 font-mono text-base font-bold text-slate-900 sm:text-lg">
+              {formatPrice(overallStats.modeMinPrice)}
             </p>
           </div>
         </div>
@@ -439,7 +460,6 @@ export function DashboardClient() {
           <FilterBar
             viewMode={viewMode}
             filters={filters}
-            masterProducts={masterProducts}
             onChangeViewMode={setViewMode}
             onChangeFilters={setFilters}
             onResetFilters={() => setFilters(DEFAULT_DASHBOARD_FILTERS)}
@@ -448,24 +468,27 @@ export function DashboardClient() {
           {viewMode === "calendar" ? (
             <CalendarView
               activeMonth={activeMonth}
+              activeTier={activeTier}
+              selectedTiersFilter={filters.selectedTiers}
               packages={filteredPackages}
               selectedDate={drawerState?.dateStr ?? null}
               hasActiveFilters={hasActiveFilters}
               onSelectMonth={setActiveMonth}
-              onSelectDate={(dateStr) =>
-                setDrawerState({ dateStr, masterCode: null })
+              onSelectTier={setActiveTier}
+              onSelectDate={(dateStr, tier) =>
+                setDrawerState({ dateStr, tier })
               }
               onResetFilters={() => setFilters(DEFAULT_DASHBOARD_FILTERS)}
             />
           ) : (
             <MatrixTableView
               activeMonth={activeMonth}
+              selectedTiersFilter={filters.selectedTiers}
               packages={filteredPackages}
-              masterProducts={masterProducts}
               hasActiveFilters={hasActiveFilters}
               onSelectMonth={setActiveMonth}
-              onSelectCell={(dateStr, masterCode) =>
-                setDrawerState({ dateStr, masterCode })
+              onSelectCell={(dateStr, tier) =>
+                setDrawerState({ dateStr, tier })
               }
               onResetFilters={() => setFilters(DEFAULT_DASHBOARD_FILTERS)}
             />
@@ -475,7 +498,7 @@ export function DashboardClient() {
 
       <DayDetailDrawer
         selectedDate={drawerState?.dateStr ?? null}
-        highlightMasterCode={drawerState?.masterCode ?? null}
+        highlightTier={drawerState?.tier ?? null}
         items={drawerItems}
         onClose={() => setDrawerState(null)}
       />

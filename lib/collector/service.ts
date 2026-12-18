@@ -1,10 +1,21 @@
-import { TARGET_MONTHS, type TargetMonthMeta } from "@/lib/constants";
+import {
+  type ProviderCode,
+  TARGET_MONTHS,
+  type TargetMonthMeta,
+} from "@/lib/constants";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
-import type { CollectLogStatus, TargetMonth } from "@/lib/types";
+import type {
+  CollectLogStatus,
+  MasterProductInsert,
+  TargetMonth,
+} from "@/lib/types";
 import {
   type AdapterMode,
   createHanatourAdapter,
+  type HanatourAdapter,
+  resolveAdapterMode,
 } from "./hanatourAdapter";
+import { LiveModetourAdapter } from "./modetourAdapter";
 import {
   getConfiguredTtlMinutes,
   isCircuitBreakerError,
@@ -12,9 +23,12 @@ import {
   waitJitterDelay,
 } from "./safety";
 
+export type CollectProviderOption = "all" | ProviderCode;
+
 export interface SafeCollectOptions {
   targetMonth: TargetMonth;
   masterCode?: string;
+  provider?: CollectProviderOption;
   force?: boolean;
   mode?: AdapterMode;
   dryRun?: boolean;
@@ -26,6 +40,7 @@ export interface SafeCollectResult {
   ok: boolean;
   status: "success" | "skipped" | "blocked" | "error";
   mode: AdapterMode;
+  provider: CollectProviderOption;
   targetMonth: TargetMonth;
   masterCode: string | null;
   fetchedMasters: number;
@@ -93,6 +108,38 @@ async function refreshMasterMinPrice(
     .eq("master_code", masterCode);
 }
 
+function buildAdaptersForRun(
+  mode: AdapterMode,
+  provider: CollectProviderOption,
+  requestedMaster: string | null,
+): Array<{ provider: ProviderCode; adapter: HanatourAdapter }> {
+  if (mode === "mock") {
+    return [{ provider: "hanatour", adapter: createHanatourAdapter("mock") }];
+  }
+
+  if (requestedMaster) {
+    if (requestedMaster.startsWith("MODE-")) {
+      return [{ provider: "modetour", adapter: new LiveModetourAdapter() }];
+    }
+    return [{ provider: "hanatour", adapter: createHanatourAdapter("live") }];
+  }
+
+  const list: Array<{ provider: ProviderCode; adapter: HanatourAdapter }> = [];
+  if (provider === "all" || provider === "hanatour") {
+    list.push({
+      provider: "hanatour",
+      adapter: createHanatourAdapter("live"),
+    });
+  }
+  if (provider === "all" || provider === "modetour") {
+    list.push({
+      provider: "modetour",
+      adapter: new LiveModetourAdapter(),
+    });
+  }
+  return list;
+}
+
 export async function runSafeCollect(
   options: SafeCollectOptions,
 ): Promise<SafeCollectResult> {
@@ -101,8 +148,9 @@ export async function runSafeCollect(
   const force = Boolean(options.force);
   const dryRun = Boolean(options.dryRun);
   const requestedMaster = options.masterCode?.trim() || null;
+  const provider: CollectProviderOption = options.provider ?? "all";
+  const mode = resolveAdapterMode(options.mode);
   const ttlMinutes = getConfiguredTtlMinutes();
-  const adapter = createHanatourAdapter(options.mode);
   const logProgress = options.onProgress ?? (() => {});
 
   const monthMeta = getTargetMonthMeta(options.targetMonth);
@@ -110,7 +158,8 @@ export async function runSafeCollect(
     return {
       ok: false,
       status: "error",
-      mode: adapter.mode,
+      mode,
+      provider,
       targetMonth: options.targetMonth,
       masterCode: requestedMaster,
       fetchedMasters: 0,
@@ -126,8 +175,8 @@ export async function runSafeCollect(
 
   const supabase = dryRun ? null : createSupabaseAdminClient();
 
-  // 1. TTL 중복 방지 검사
-  if (supabase && !force) {
+  // 1. TTL 중복 방지 검사 (월 전체 통합 수집 또는 단일 상품 지정 시)
+  if (supabase && !force && (provider === "all" || requestedMaster)) {
     let logQuery = supabase
       .from("collect_logs")
       .select("created_at")
@@ -148,7 +197,8 @@ export async function runSafeCollect(
       return {
         ok: false,
         status: "error",
-        mode: adapter.mode,
+        mode,
+        provider,
         targetMonth: options.targetMonth,
         masterCode: requestedMaster,
         fetchedMasters: 0,
@@ -174,7 +224,8 @@ export async function runSafeCollect(
       return {
         ok: true,
         status: "skipped",
-        mode: adapter.mode,
+        mode,
+        provider,
         targetMonth: options.targetMonth,
         masterCode: requestedMaster,
         fetchedMasters: 0,
@@ -196,21 +247,58 @@ export async function runSafeCollect(
 
   try {
     logProgress(
-      `[수집 시작] 대상: ${monthMeta.label}${requestedMaster ? ` (${requestedMaster})` : ""} | 모드: ${adapter.mode} | 동시성: 1${force ? " | 강제갱신" : ""}${dryRun ? " | DRY-RUN" : ""}`,
+      `[수집 시작] 대상: ${monthMeta.label}${requestedMaster ? ` (${requestedMaster})` : ""} | 제공자: ${provider} | 모드: ${mode} | 동시성: 1${force ? " | 강제갱신" : ""}${dryRun ? " | DRY-RUN" : ""}`,
     );
 
-    // 2. 대표상품 목록 조회
-    const rawMasters = await adapter.fetchMasterProducts({
-      targetMonth: options.targetMonth,
-      startDate: monthMeta.startDate,
-      endDate: monthMeta.endDate,
-    });
+    const adapters = buildAdaptersForRun(mode, provider, requestedMaster);
+    const workQueue: Array<{
+      provider: ProviderCode;
+      adapter: HanatourAdapter;
+      master: MasterProductInsert;
+    }> = [];
 
-    const targetMasters = requestedMaster
-      ? rawMasters.filter((m) => m.master_code === requestedMaster)
-      : rawMasters;
+    // 2. 제공자별 대표상품 목록 순차 조회
+    for (const entry of adapters) {
+      const rawMasters = await entry.adapter.fetchMasterProducts({
+        targetMonth: options.targetMonth,
+        startDate: monthMeta.startDate,
+        endDate: monthMeta.endDate,
+      });
 
-    if (targetMasters.length === 0) {
+      const selected = requestedMaster
+        ? rawMasters.filter((m) => m.master_code === requestedMaster)
+        : rawMasters;
+
+      if (selected.length === 0) {
+        continue;
+      }
+
+      if (supabase) {
+        const { error: masterUpsertError } = await supabase
+          .from("master_products")
+          .upsert(selected, { onConflict: "master_code" });
+
+        if (masterUpsertError) {
+          throw new Error(
+            `master_products Upsert 실패(${entry.provider}): ${masterUpsertError.message}`,
+          );
+        }
+      }
+
+      for (const master of selected) {
+        workQueue.push({
+          provider: entry.provider,
+          adapter: entry.adapter,
+          master,
+        });
+      }
+
+      logProgress(
+        `-> [${entry.provider}] 대표상품 ${selected.length}건 확인 완료`,
+      );
+    }
+
+    if (workQueue.length === 0) {
       const msg = requestedMaster
         ? `대표상품 코드(${requestedMaster})를 찾을 수 없습니다.`
         : `${monthMeta.label} 대표상품 목록이 비어 있습니다.`;
@@ -222,14 +310,15 @@ export async function runSafeCollect(
           masterCode: requestedMaster,
           status: "error",
           fetchedCount: 0,
-          message: `[${trigger.toUpperCase()}][${adapter.mode}] ${msg}`,
+          message: `[${trigger.toUpperCase()}][${mode}] ${msg}`,
         });
       }
 
       return {
         ok: false,
         status: "error",
-        mode: adapter.mode,
+        mode,
+        provider,
         targetMonth: options.targetMonth,
         masterCode: requestedMaster,
         fetchedMasters: 0,
@@ -243,25 +332,11 @@ export async function runSafeCollect(
       };
     }
 
-    fetchedMastersCount = targetMasters.length;
-
-    if (supabase) {
-      const { error: masterUpsertError } = await supabase
-        .from("master_products")
-        .upsert(targetMasters, { onConflict: "master_code" });
-
-      if (masterUpsertError) {
-        throw new Error(
-          `master_products Upsert 실패: ${masterUpsertError.message}`,
-        );
-      }
-    }
-
-    logProgress(`-> 대표상품 ${targetMasters.length}건 확인 완료`);
+    fetchedMastersCount = workQueue.length;
 
     // 3. 대표상품별 순차 수집 (동시성 1 고정 + 랜덤 Jitter + 개별 TTL 체크)
-    for (let index = 0; index < targetMasters.length; index += 1) {
-      const master = targetMasters[index];
+    for (let index = 0; index < workQueue.length; index += 1) {
+      const { provider: itemProvider, adapter, master } = workQueue[index];
 
       if (supabase && !force && !requestedMaster) {
         const { data: latestDaily } = await supabase
@@ -280,7 +355,7 @@ export async function runSafeCollect(
         if (itemTtl.withinTtl) {
           skippedMasters.push(master.master_code);
           logProgress(
-            `   [${index + 1}/${targetMasters.length}] ${master.master_code}: TTL(${ttlMinutes}분) 이내로 스킵`,
+            `   [${index + 1}/${workQueue.length}] ${master.master_code}: TTL(${ttlMinutes}분) 이내로 스킵`,
           );
           continue;
         }
@@ -290,11 +365,11 @@ export async function runSafeCollect(
         const waitedMs = await waitJitterDelay();
         totalDelayMs += waitedMs;
         logProgress(
-          `   [${index + 1}/${targetMasters.length}] ${master.master_code}: 안전 대기 ${waitedMs}ms 후 수집 요청...`,
+          `   [${index + 1}/${workQueue.length}] [${itemProvider}] ${master.master_code}: 안전 대기 ${waitedMs}ms 후 수집 요청...`,
         );
       } else {
         logProgress(
-          `   [${index + 1}/${targetMasters.length}] ${master.master_code}: [DRY-RUN] 수집 시뮬레이션...`,
+          `   [${index + 1}/${workQueue.length}] [${itemProvider}] ${master.master_code}: [DRY-RUN] 수집 시뮬레이션...`,
         );
       }
 
@@ -332,7 +407,7 @@ export async function runSafeCollect(
     }
 
     const durationMs = Date.now() - startedAt;
-    const summaryMsg = `${monthMeta.label}${requestedMaster ? ` (${requestedMaster})` : ""} 수집 완료: 대표 ${fetchedMastersCount}건, 세부 ${fetchedPackagesCount}건${skippedMasters.length > 0 ? `, TTL 스킵 ${skippedMasters.length}개` : ""} (${adapter.mode.toUpperCase()} 모드, 대기 ${(totalDelayMs / 1000).toFixed(1)}초)`;
+    const summaryMsg = `${monthMeta.label}${requestedMaster ? ` (${requestedMaster})` : ""} 수집 완료: 대표 ${fetchedMastersCount}건, 세부 ${fetchedPackagesCount}건${skippedMasters.length > 0 ? `, TTL 스킵 ${skippedMasters.length}개` : ""} (${mode.toUpperCase()}/${provider}, 대기 ${(totalDelayMs / 1000).toFixed(1)}초)`;
 
     if (supabase) {
       await writeCollectLog({
@@ -341,7 +416,7 @@ export async function runSafeCollect(
         masterCode: requestedMaster,
         status: "success",
         fetchedCount: fetchedPackagesCount,
-        message: `[${trigger.toUpperCase()}][${adapter.mode}] ${summaryMsg}`,
+        message: `[${trigger.toUpperCase()}][${mode}][${provider}] ${summaryMsg}`,
       });
     }
 
@@ -350,7 +425,8 @@ export async function runSafeCollect(
     return {
       ok: true,
       status: "success",
-      mode: adapter.mode,
+      mode,
+      provider,
       targetMonth: options.targetMonth,
       masterCode: requestedMaster,
       fetchedMasters: fetchedMastersCount,
@@ -377,7 +453,7 @@ export async function runSafeCollect(
           masterCode: requestedMaster,
           status: logStatus,
           fetchedCount: fetchedPackagesCount,
-          message: `[${trigger.toUpperCase()}][${adapter.mode}][${error.reason}] ${error.message}`,
+          message: `[${trigger.toUpperCase()}][${mode}][${error.reason}] ${error.message}`,
         });
       }
 
@@ -386,7 +462,8 @@ export async function runSafeCollect(
       return {
         ok: false,
         status: resultStatus,
-        mode: adapter.mode,
+        mode,
+        provider,
         targetMonth: options.targetMonth,
         masterCode: requestedMaster,
         fetchedMasters: fetchedMastersCount,
@@ -408,7 +485,7 @@ export async function runSafeCollect(
         masterCode: requestedMaster,
         status: "error",
         fetchedCount: fetchedPackagesCount,
-        message: `[${trigger.toUpperCase()}][${adapter.mode}] ${detail}`,
+        message: `[${trigger.toUpperCase()}][${mode}] ${detail}`,
       });
     }
 
@@ -417,7 +494,8 @@ export async function runSafeCollect(
     return {
       ok: false,
       status: "error",
-      mode: adapter.mode,
+      mode,
+      provider,
       targetMonth: options.targetMonth,
       masterCode: requestedMaster,
       fetchedMasters: fetchedMastersCount,

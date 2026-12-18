@@ -92,14 +92,82 @@ export const COLLECT_SAFETY_CONFIG = {
   DEFAULT_TTL_MINUTES: 30,
 } as const;
 
-export const TRACKED_MASTER_ALIASES: Readonly<Record<string, string>> = {
-  MAT1011: "S",
-  MAT1013: "M",
-  MAT1012: "CA",
-};
+export type TierCode = "S" | "M" | "CA";
+export type ProviderCode = "hanatour" | "modetour";
+
+export const TIER_ORDER: readonly TierCode[] = ["S", "M", "CA"] as const;
+
+export interface ProductPairConfig {
+  tier: TierCode;
+  hanatourMasterCode: string;
+  modetourMasterCode: string;
+  modetourProductNo: string;
+  modetourProductCode2: string;
+  modetourDefaultTitle: string;
+  modetourDuration: string;
+  modetourRating: number;
+  modetourSno: string;
+  modetourAno: string;
+}
+
+export const PRODUCT_PAIRS: readonly ProductPairConfig[] = [
+  {
+    tier: "S",
+    hanatourMasterCode: "MAT1011",
+    modetourMasterCode: "MODE-108464577",
+    modetourProductNo: "108464577",
+    modetourProductCode2: "ADP903CIS4",
+    modetourDefaultTitle:
+      "대만/단수이/예류/스펀/지우펀 4일 (4성호텔/천등체험/특식3회)",
+    modetourDuration: "3박4일",
+    modetourRating: 4.7,
+    modetourSno: "M7047077",
+    modetourAno: "81202",
+  },
+  {
+    tier: "M",
+    hanatourMasterCode: "MAT1013",
+    modetourMasterCode: "MODE-108464336",
+    modetourProductNo: "108464336",
+    modetourProductCode2: "ADP903CIM4",
+    modetourDefaultTitle:
+      "[출발확정][노쇼핑/101전망대] 대만/단수이/예류/스펀/지우펀 4일 (4성호텔/천등체험/특식4회)",
+    modetourDuration: "3박4일",
+    modetourRating: 4.7,
+    modetourSno: "M7047077",
+    modetourAno: "81202",
+  },
+  {
+    tier: "CA",
+    hanatourMasterCode: "MAT1012",
+    modetourMasterCode: "MODE-108464579",
+    modetourProductNo: "108464579",
+    modetourProductCode2: "ADN903CICA",
+    modetourDefaultTitle:
+      "[출발확정][노쇼핑/노옵션/노팁/5성호텔] 대만/단수이/예류/스펀/지우펀 4일",
+    modetourDuration: "3박4일",
+    modetourRating: 4.7,
+    modetourSno: "M7047077",
+    modetourAno: "81202",
+  },
+] as const;
+
+export const HANATOUR_MASTER_CODES: readonly string[] = PRODUCT_PAIRS.map(
+  (p) => p.hanatourMasterCode,
+);
+
+export const MODETOUR_MASTER_CODES: readonly string[] = PRODUCT_PAIRS.map(
+  (p) => p.modetourMasterCode,
+);
 
 export const TRACKED_MASTER_CODES: readonly string[] = [
-  "MAT1011",
-  "MAT1013",
-  "MAT1012",
+  ...HANATOUR_MASTER_CODES,
+  ...MODETOUR_MASTER_CODES,
 ];
+
+export const TRACKED_MASTER_ALIASES: Readonly<Record<string, TierCode>> =
+  PRODUCT_PAIRS.reduce<Record<string, TierCode>>((acc, pair) => {
+    acc[pair.hanatourMasterCode] = pair.tier;
+    acc[pair.modetourMasterCode] = pair.tier;
+    return acc;
+  }, {});

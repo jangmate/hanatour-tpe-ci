@@ -1,6 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { isValidTargetMonth, runSafeCollect } from "@/lib/collector/service";
+import {
+  type CollectProviderOption,
+  isValidTargetMonth,
+  runSafeCollect,
+} from "@/lib/collector/service";
 import { getSupabaseEnvStatus } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
@@ -8,6 +12,7 @@ export const maxDuration = 60;
 interface CollectRequestBody {
   targetMonth?: unknown;
   masterCode?: unknown;
+  provider?: unknown;
   force?: unknown;
   passcode?: unknown;
 }
@@ -106,11 +111,18 @@ export async function POST(request: Request): Promise<NextResponse> {
     typeof body.masterCode === "string" && body.masterCode.trim()
       ? body.masterCode.trim()
       : undefined;
+  const rawProvider =
+    typeof body.provider === "string" ? body.provider.trim() : "all";
+  const provider: CollectProviderOption =
+    rawProvider === "hanatour" || rawProvider === "modetour"
+      ? rawProvider
+      : "all";
   const force = body.force === true;
 
   const result = await runSafeCollect({
     targetMonth: rawMonth,
     masterCode,
+    provider,
     force,
     trigger: "api",
   });

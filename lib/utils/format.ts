@@ -1,4 +1,8 @@
-import { TRACKED_MASTER_ALIASES } from "../constants";
+import {
+  type ProviderCode,
+  type TierCode,
+  TRACKED_MASTER_ALIASES,
+} from "../constants";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
@@ -39,6 +43,18 @@ export function formatPrice(price: number | null | undefined): string {
 
 export function formatCompactPrice(price: number): string {
   const man = price / 10000;
+  const formatted = Number.isInteger(man) ? String(man) : man.toFixed(1);
+  return `${formatted.replace(/\.0$/, "")}만`;
+}
+
+export function formatPriceDiffCompact(absDiff: number): string {
+  if (absDiff === 0) {
+    return "0";
+  }
+  const man = absDiff / 10000;
+  if (man >= 10) {
+    return `${Math.round(man)}만`;
+  }
   const formatted = Number.isInteger(man) ? String(man) : man.toFixed(1);
   return `${formatted.replace(/\.0$/, "")}만`;
 }
@@ -137,8 +153,20 @@ export function getShortMasterTitle(title: string): string {
     .trim();
 }
 
-export function getMasterAlias(masterCode: string): string | null {
+export function getProviderByMasterCode(masterCode: string): ProviderCode {
+  return masterCode.startsWith("MODE-") ? "modetour" : "hanatour";
+}
+
+export function getProviderLabel(provider: ProviderCode): string {
+  return provider === "modetour" ? "모두투어(우리)" : "하나투어";
+}
+
+export function getTierByMasterCode(masterCode: string): TierCode | null {
   return TRACKED_MASTER_ALIASES[masterCode] ?? null;
+}
+
+export function getMasterAlias(masterCode: string): string | null {
+  return getTierByMasterCode(masterCode);
 }
 
 export function getMasterDisplayName(

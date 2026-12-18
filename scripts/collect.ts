@@ -1,7 +1,11 @@
 import path from "node:path";
 import { config as loadEnv } from "dotenv";
 import type { AdapterMode } from "../lib/collector/hanatourAdapter";
-import { isValidTargetMonth, runSafeCollect } from "../lib/collector/service";
+import {
+  type CollectProviderOption,
+  isValidTargetMonth,
+  runSafeCollect,
+} from "../lib/collector/service";
 import { TARGET_MONTHS } from "../lib/constants";
 
 function loadEnvFiles(): void {
@@ -13,25 +17,26 @@ function loadEnvFiles(): void {
 function printUsage(): void {
   const validMonths = TARGET_MONTHS.map((m) => m.code).join(", ");
   console.log(`
-하나투어(중화항공) 패키지 안전 분할 수집 CLI
+하나투어 vs 모두투어 패키지 안전 분할 수집 CLI
 
 사용법:
   npx tsx scripts/collect.ts --month=YYYYMM [옵션]
 
 필수 인자:
-  --month=YYYYMM       수집할 단일 월 (${validMonths})
+  --month=YYYYMM                수집할 단일 월 (${validMonths})
 
 선택 옵션:
-  --master=CODE        특정 대표상품 1개만 수집 (예: --master=ATP200-CI01)
-  --force              TTL(기본 30분) 중복 방지 무시하고 강제 갱신
-  --mode=mock|live     어댑터 모드 지정 (기본: 환경변수 HANATOUR_ADAPTER_MODE 또는 mock)
-  --dry-run            DB 쓰기 및 안전 대기(Jitter) 없이 실행 시뮬레이션
-  --help, -h           도움말 출력
+  --provider=all|hanatour|modetour  수집 대상 여행사 (기본: all)
+  --master=CODE                     특정 대표상품 1개만 수집 (예: MAT1011, MODE-108464577)
+  --force                           TTL(기본 30분) 중복 방지 무시하고 강제 갱신
+  --mode=mock|live                  어댑터 모드 지정 (기본: 환경변수 HANATOUR_ADAPTER_MODE 또는 mock)
+  --dry-run                         DB 쓰기 및 안전 대기(Jitter) 없이 실행 시뮬레이션
+  --help, -h                        도움말 출력
 
 예시:
   npx tsx scripts/collect.ts --month=202701
-  npx tsx scripts/collect.ts --month=202702 --master=ATP200-CI01 --force
-  npx tsx scripts/collect.ts --month=202703 --dry-run
+  npx tsx scripts/collect.ts --month=202701 --provider=modetour --force
+  npx tsx scripts/collect.ts --month=202702 --master=MAT1011 --force
 `);
 }
 
@@ -39,6 +44,7 @@ interface ParsedArgs {
   help: boolean;
   month: string | null;
   master: string | undefined;
+  provider: CollectProviderOption;
   force: boolean;
   mode: AdapterMode | undefined;
   dryRun: boolean;
@@ -49,6 +55,7 @@ function parseArgs(argv: string[]): ParsedArgs {
     help: false,
     month: null,
     master: undefined,
+    provider: "all",
     force: false,
     mode: undefined,
     dryRun: false,
@@ -72,6 +79,15 @@ function parseArgs(argv: string[]): ParsedArgs {
     } else if (arg === "--master" && argv[i + 1]) {
       parsed.master = argv[i + 1].trim() || undefined;
       i += 1;
+    } else if (arg.startsWith("--provider=")) {
+      const p = arg.slice("--provider=".length).trim().toLowerCase();
+      if (p === "all" || p === "hanatour" || p === "modetour") {
+        parsed.provider = p;
+      } else {
+        throw new Error(
+          `지원하지 않는 --provider 값입니다: ${p} (all, hanatour, modetour)`,
+        );
+      }
     } else if (arg.startsWith("--mode=")) {
       const m = arg.slice("--mode=".length).trim().toLowerCase();
       if (m === "mock" || m === "live") {
@@ -105,6 +121,7 @@ async function main(): Promise<void> {
   const result = await runSafeCollect({
     targetMonth: args.month,
     masterCode: args.master,
+    provider: args.provider,
     force: args.force,
     mode: args.mode,
     dryRun: args.dryRun,
@@ -115,6 +132,7 @@ async function main(): Promise<void> {
   console.log("\n=== 수집 결과 요약 ===");
   console.log(`- 상태: ${result.status}`);
   console.log(`- 모드: ${result.mode}`);
+  console.log(`- 제공자: ${result.provider}`);
   console.log(`- 대상 월: ${result.targetMonth}`);
   if (result.masterCode) {
     console.log(`- 대상 대표상품: ${result.masterCode}`);

@@ -1,6 +1,6 @@
 import {
   DEFAULT_SEARCH_CONDITIONS,
-  TRACKED_MASTER_CODES,
+  HANATOUR_MASTER_CODES,
 } from "@/lib/constants";
 import { generateMockDataset } from "@/lib/mockData";
 import type {
@@ -440,7 +440,7 @@ export class LiveHanatourAdapter implements HanatourAdapter {
         if (
           !masterCode ||
           !title ||
-          !TRACKED_MASTER_CODES.includes(masterCode)
+          !HANATOUR_MASTER_CODES.includes(masterCode)
         ) {
           continue;
         }

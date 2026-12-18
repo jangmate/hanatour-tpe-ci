@@ -1,20 +1,16 @@
 "use client";
 
-import type { MasterProduct } from "@/lib/types";
+import { PRODUCT_PAIRS, type TierCode } from "@/lib/constants";
 import {
+  type CheaperSideFilter,
   countActiveFilters,
   type DashboardFilters,
   type DashboardViewMode,
 } from "@/lib/utils/filters";
-import {
-  getMasterAlias,
-  getMasterDisplayName,
-} from "@/lib/utils/format";
 
 interface FilterBarProps {
   viewMode: DashboardViewMode;
   filters: DashboardFilters;
-  masterProducts: MasterProduct[];
   onChangeViewMode: (mode: DashboardViewMode) => void;
   onChangeFilters: (next: DashboardFilters) => void;
   onResetFilters: () => void;
@@ -30,24 +26,32 @@ const WEEKDAY_OPTIONS = [
   { value: 6, label: "토" },
 ] as const;
 
-const PRICE_PRESETS_MAN = [65, 75, 85, 100] as const;
+const PRICE_PRESETS_MAN = [80, 95, 110, 130] as const;
+
+const CHEAPER_SIDE_OPTIONS: ReadonlyArray<{
+  value: CheaperSideFilter;
+  label: string;
+}> = [
+  { value: "all", label: "전체" },
+  { value: "modetour", label: "모두(우리) 저렴" },
+  { value: "hanatour", label: "하나 저렴" },
+];
 
 export function FilterBar({
   viewMode,
   filters,
-  masterProducts,
   onChangeViewMode,
   onChangeFilters,
   onResetFilters,
 }: FilterBarProps) {
   const activeCount = countActiveFilters(filters);
 
-  const toggleMasterCode = (code: string) => {
-    const exists = filters.selectedMasterCodes.includes(code);
-    const nextCodes = exists
-      ? filters.selectedMasterCodes.filter((c) => c !== code)
-      : [...filters.selectedMasterCodes, code];
-    onChangeFilters({ ...filters, selectedMasterCodes: nextCodes });
+  const toggleTier = (tier: TierCode) => {
+    const exists = filters.selectedTiers.includes(tier);
+    const nextTiers = exists
+      ? filters.selectedTiers.filter((t) => t !== tier)
+      : [...filters.selectedTiers, tier];
+    onChangeFilters({ ...filters, selectedTiers: nextTiers });
   };
 
   const toggleWeekday = (weekday: number) => {
@@ -85,7 +89,7 @@ export function FilterBar({
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            월별 캘린더
+            월별 비교 캘린더
           </button>
           <button
             type="button"
@@ -98,7 +102,7 @@ export function FilterBar({
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            상품 × 날짜 비교표
+            등급 × 날짜 비교표
           </button>
         </div>
 
@@ -282,67 +286,76 @@ export function FilterBar({
         </div>
       </div>
 
-      {/* 대표상품 선택 */}
-      <div className="mt-4 border-t border-slate-100 pt-4">
-        <div className="flex items-center justify-between">
+      {/* 등급 선택 & 차액 우위 필터 */}
+      <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+        <div>
           <span className="text-xs font-semibold text-slate-600">
-            대표상품 선택 ({masterProducts.length}개)
+            비교 등급 선택 (하나투어 ↔ 모두투어 1:1 매칭)
           </span>
-          {filters.selectedMasterCodes.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() =>
-                onChangeFilters({ ...filters, selectedMasterCodes: [] })
+                onChangeFilters({ ...filters, selectedTiers: [] })
               }
-              className="text-xs font-medium text-blue-600 hover:underline"
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                filters.selectedTiers.length === 0
+                  ? "border-slate-900 bg-slate-900 text-white"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
             >
-              전체 상품 보기
+              전체
             </button>
-          )}
+            {PRODUCT_PAIRS.map((pair) => {
+              const selected = filters.selectedTiers.includes(pair.tier);
+              return (
+                <button
+                  key={pair.tier}
+                  type="button"
+                  onClick={() => toggleTier(pair.tier)}
+                  title={`하나 ${pair.hanatourMasterCode} ↔ 모두 ${pair.modetourProductCode2}`}
+                  className={`rounded-lg border px-3.5 py-1.5 text-xs font-bold transition ${
+                    selected
+                      ? "border-blue-600 bg-blue-50 text-blue-700"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {pair.tier}
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() =>
-              onChangeFilters({ ...filters, selectedMasterCodes: [] })
-            }
-            className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-              filters.selectedMasterCodes.length === 0
-                ? "border-slate-900 bg-slate-900 text-white"
-                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            전체
-          </button>
-          {masterProducts.map((master) => {
-            const selected = filters.selectedMasterCodes.includes(
-              master.master_code,
-            );
-            const alias = getMasterAlias(master.master_code);
-            const displayName = getMasterDisplayName(
-              master.master_code,
-              master.title,
-            );
-            return (
-              <button
-                key={master.master_code}
-                type="button"
-                onClick={() => toggleMasterCode(master.master_code)}
-                title={
-                  alias
-                    ? `${alias} · ${master.title} (${master.master_code})`
-                    : `${master.title} (${master.master_code})`
-                }
-                className={`rounded-lg border px-3 py-1 text-xs font-semibold transition ${
-                  selected
-                    ? "border-blue-600 bg-blue-50 text-blue-700"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {displayName}
-              </button>
-            );
-          })}
+
+        <div>
+          <span className="text-xs font-semibold text-slate-600">
+            가격 우위 필터
+          </span>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {CHEAPER_SIDE_OPTIONS.map((opt) => {
+              const active = filters.cheaperSide === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() =>
+                    onChangeFilters({ ...filters, cheaperSide: opt.value })
+                  }
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? opt.value === "modetour"
+                        ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+                        : opt.value === "hanatour"
+                          ? "border-rose-600 bg-rose-50 text-rose-700"
+                          : "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </section>

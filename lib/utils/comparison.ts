@@ -1,0 +1,229 @@
+import type { TierCode } from "../constants";
+import type { EnrichedDailyPackage } from "./filters";
+import { formatPriceDiffCompact } from "./format";
+
+export type ComparisonWinner =
+  | "modetour"
+  | "hanatour"
+  | "equal"
+  | "modetour-only"
+  | "hanatour-only"
+  | "none";
+
+export interface DateTierComparison {
+  dateStr: string;
+  tier: TierCode;
+  hanaMinPrice: number | null;
+  hanaBestStatus: string | null;
+  hanaItems: EnrichedDailyPackage[];
+  modeMinPrice: number | null;
+  modeBestStatus: string | null;
+  modeItems: EnrichedDailyPackage[];
+  /** modeMinPrice - hanaMinPrice (음수면 모두투어가 저렴, 양수면 하나투어가 저렴) */
+  diff: number | null;
+  absDiff: number | null;
+  winner: ComparisonWinner;
+}
+
+export interface ComparisonSummaryStats {
+  bothCount: number;
+  modeCheaperCount: number;
+  hanaCheaperCount: number;
+  equalCount: number;
+  avgModeSave: number | null;
+  avgHanaSave: number | null;
+  hanaMinPrice: number | null;
+  modeMinPrice: number | null;
+}
+
+export function comparePricePair(
+  hanaMinPrice: number | null,
+  modeMinPrice: number | null,
+): {
+  diff: number | null;
+  absDiff: number | null;
+  winner: ComparisonWinner;
+} {
+  if (hanaMinPrice !== null && modeMinPrice !== null) {
+    const diff = modeMinPrice - hanaMinPrice;
+    const absDiff = Math.abs(diff);
+    const winner: ComparisonWinner =
+      diff < 0 ? "modetour" : diff > 0 ? "hanatour" : "equal";
+    return { diff, absDiff, winner };
+  }
+  if (modeMinPrice !== null) {
+    return { diff: null, absDiff: null, winner: "modetour-only" };
+  }
+  if (hanaMinPrice !== null) {
+    return { diff: null, absDiff: null, winner: "hanatour-only" };
+  }
+  return { diff: null, absDiff: null, winner: "none" };
+}
+
+export function buildComparisonKey(dateStr: string, tier: TierCode): string {
+  return `${dateStr}__${tier}`;
+}
+
+export function buildComparisonIndex(
+  packages: EnrichedDailyPackage[],
+): Map<string, DateTierComparison> {
+  const bucketMap = new Map<
+    string,
+    {
+      dateStr: string;
+      tier: TierCode;
+      hanaItems: EnrichedDailyPackage[];
+      modeItems: EnrichedDailyPackage[];
+    }
+  >();
+
+  for (const pkg of packages) {
+    if (!pkg.tier) {
+      continue;
+    }
+    const key = buildComparisonKey(pkg.departure_date, pkg.tier);
+    let bucket = bucketMap.get(key);
+    if (!bucket) {
+      bucket = {
+        dateStr: pkg.departure_date,
+        tier: pkg.tier,
+        hanaItems: [],
+        modeItems: [],
+      };
+      bucketMap.set(key, bucket);
+    }
+
+    if (pkg.provider === "modetour") {
+      bucket.modeItems.push(pkg);
+    } else {
+      bucket.hanaItems.push(pkg);
+    }
+  }
+
+  const result = new Map<string, DateTierComparison>();
+
+  for (const [key, bucket] of bucketMap.entries()) {
+    const hanaSorted = [...bucket.hanaItems].sort((a, b) => a.price - b.price);
+    const modeSorted = [...bucket.modeItems].sort((a, b) => a.price - b.price);
+
+    const hanaMinPrice = hanaSorted.length > 0 ? hanaSorted[0].price : null;
+    const modeMinPrice = modeSorted.length > 0 ? modeSorted[0].price : null;
+    const { diff, absDiff, winner } = comparePricePair(
+      hanaMinPrice,
+      modeMinPrice,
+    );
+
+    result.set(key, {
+      dateStr: bucket.dateStr,
+      tier: bucket.tier,
+      hanaMinPrice,
+      hanaBestStatus: hanaSorted[0]?.booking_status ?? null,
+      hanaItems: hanaSorted,
+      modeMinPrice,
+      modeBestStatus: modeSorted[0]?.booking_status ?? null,
+      modeItems: modeSorted,
+      diff,
+      absDiff,
+      winner,
+    });
+  }
+
+  return result;
+}
+
+export function summarizeComparisons(
+  comparisons: Iterable<DateTierComparison>,
+): ComparisonSummaryStats {
+  let bothCount = 0;
+  let modeCheaperCount = 0;
+  let hanaCheaperCount = 0;
+  let equalCount = 0;
+  let modeSaveSum = 0;
+  let hanaSaveSum = 0;
+  let hanaMinPrice: number | null = null;
+  let modeMinPrice: number | null = null;
+
+  for (const item of comparisons) {
+    if (
+      item.hanaMinPrice !== null &&
+      (hanaMinPrice === null || item.hanaMinPrice < hanaMinPrice)
+    ) {
+      hanaMinPrice = item.hanaMinPrice;
+    }
+    if (
+      item.modeMinPrice !== null &&
+      (modeMinPrice === null || item.modeMinPrice < modeMinPrice)
+    ) {
+      modeMinPrice = item.modeMinPrice;
+    }
+
+    if (item.winner === "modetour" && item.absDiff !== null) {
+      bothCount += 1;
+      modeCheaperCount += 1;
+      modeSaveSum += item.absDiff;
+    } else if (item.winner === "hanatour" && item.absDiff !== null) {
+      bothCount += 1;
+      hanaCheaperCount += 1;
+      hanaSaveSum += item.absDiff;
+    } else if (item.winner === "equal") {
+      bothCount += 1;
+      equalCount += 1;
+    }
+  }
+
+  return {
+    bothCount,
+    modeCheaperCount,
+    hanaCheaperCount,
+    equalCount,
+    avgModeSave:
+      modeCheaperCount > 0 ? Math.round(modeSaveSum / modeCheaperCount) : null,
+    avgHanaSave:
+      hanaCheaperCount > 0 ? Math.round(hanaSaveSum / hanaCheaperCount) : null,
+    hanaMinPrice,
+    modeMinPrice,
+  };
+}
+
+export function getDiffBadgeInfo(comparison: DateTierComparison): {
+  label: string;
+  className: string;
+} {
+  switch (comparison.winner) {
+    case "modetour":
+      return {
+        label: `모두 -${formatPriceDiffCompact(comparison.absDiff ?? 0)}`,
+        className:
+          "bg-emerald-600 text-white ring-1 ring-inset ring-emerald-700/20",
+      };
+    case "hanatour":
+      return {
+        label: `하나 -${formatPriceDiffCompact(comparison.absDiff ?? 0)}`,
+        className:
+          "bg-rose-600 text-white ring-1 ring-inset ring-rose-700/20",
+      };
+    case "equal":
+      return {
+        label: "동일가",
+        className:
+          "bg-slate-200 text-slate-700 ring-1 ring-inset ring-slate-300/60",
+      };
+    case "modetour-only":
+      return {
+        label: "모두만",
+        className:
+          "bg-teal-50 text-teal-700 ring-1 ring-inset ring-teal-600/20",
+      };
+    case "hanatour-only":
+      return {
+        label: "하나만",
+        className:
+          "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-600/20",
+      };
+    case "none":
+      return {
+        label: "-",
+        className: "bg-slate-100 text-slate-400",
+      };
+  }
+}
