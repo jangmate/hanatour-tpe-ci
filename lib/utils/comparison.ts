@@ -199,13 +199,13 @@ export function getDiffBadgeInfo(comparison: DateTierComparison): {
   switch (comparison.winner) {
     case "modetour":
       return {
-        label: `모두투어 ${formatFlooredDiffWon(comparison.absDiff ?? 0)} 저렴`,
+        label: `모두투어 ${formatFlooredDiffWon(comparison.absDiff ?? 0)}`,
         className:
           "bg-emerald-600 text-white ring-1 ring-inset ring-emerald-700/20",
       };
     case "hanatour":
       return {
-        label: `하나투어 ${formatFlooredDiffWon(comparison.absDiff ?? 0)} 저렴`,
+        label: `하나투어 ${formatFlooredDiffWon(comparison.absDiff ?? 0)}`,
         className:
           "bg-violet-600 text-white ring-1 ring-inset ring-violet-700/20",
       };
@@ -213,7 +213,7 @@ export function getDiffBadgeInfo(comparison: DateTierComparison): {
       return {
         label: "동일가",
         className:
-          "bg-slate-200 text-slate-700 ring-1 ring-inset ring-slate-300/60",
+          "bg-amber-200/90 text-amber-900 ring-1 ring-inset ring-amber-400/50",
       };
     case "modetour-only":
     case "hanatour-only":

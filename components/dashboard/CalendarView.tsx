@@ -112,10 +112,10 @@ export function CalendarView({
       </div>
 
       {/* 월간 비교 요약 스트립 */}
-      <div className="mt-3 grid grid-cols-2 gap-2.5 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-2.5 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-5">
         <div>
           <p className="text-[11px] font-medium text-emerald-700">
-            모두투어 더 저렴
+            모두투어
           </p>
           <p className="mt-0.5 font-mono text-sm font-bold text-emerald-700 sm:text-base">
             {summaryStats.modeCheaperCount}일
@@ -123,10 +123,16 @@ export function CalendarView({
         </div>
         <div>
           <p className="text-[11px] font-medium text-violet-700">
-            하나투어 더 저렴
+            하나투어
           </p>
           <p className="mt-0.5 font-mono text-sm font-bold text-violet-700 sm:text-base">
             {summaryStats.hanaCheaperCount}일
+          </p>
+        </div>
+        <div>
+          <p className="text-[11px] font-medium text-amber-700">동일가</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-amber-700 sm:text-base">
+            {summaryStats.equalCount}일
           </p>
         </div>
         <div>
@@ -147,25 +153,7 @@ export function CalendarView({
         </div>
       </div>
 
-      {/* 범례 */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1">
-            <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-              모두투어 50,000원 저렴
-            </span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-              하나투어 30,000원 저렴
-            </span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-              동일가
-            </span>
-          </span>
-        </div>
+      <div className="mt-3 flex justify-end text-[11px] text-slate-500">
         <span>날짜 칸 클릭 시 S·M·CA 전체 비교 및 상세 열림</span>
       </div>
 
@@ -233,8 +221,10 @@ export function CalendarView({
                     : comp.winner === "modetour"
                       ? "border-emerald-300 bg-emerald-50/35 hover:border-emerald-500"
                       : comp.winner === "hanatour"
-                        ? "border-rose-400 bg-rose-50/85 ring-1 ring-rose-300/60 hover:border-rose-500 hover:bg-rose-100/70"
-                        : "border-slate-200 bg-white hover:border-blue-400";
+                        ? "border-violet-300 bg-violet-50/45 hover:border-violet-500"
+                        : comp.winner === "equal"
+                          ? "border-amber-300 bg-amber-50/65 hover:border-amber-500"
+                          : "border-slate-200 bg-white hover:border-blue-400";
 
                 return (
                   <button

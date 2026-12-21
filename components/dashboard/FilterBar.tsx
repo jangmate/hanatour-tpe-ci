@@ -23,8 +23,8 @@ const CHEAPER_SIDE_OPTIONS: ReadonlyArray<{
   label: string;
 }> = [
   { value: "all", label: "전체" },
-  { value: "modetour", label: "모두 저렴" },
-  { value: "hanatour", label: "하나 저렴" },
+  { value: "modetour", label: "모두" },
+  { value: "hanatour", label: "하나" },
 ];
 
 export function FilterBar({
@@ -147,7 +147,7 @@ export function FilterBar({
                         : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    {pair.tier} 비교
+                    {pair.tier}
                   </button>
                 );
               })}

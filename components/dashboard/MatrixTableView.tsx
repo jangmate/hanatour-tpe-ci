@@ -157,24 +157,6 @@ export function MatrixTableView({
         </span>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-            모두투어 50,000원 저렴
-          </span>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-            하나투어 30,000원 저렴
-          </span>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-            동일가
-          </span>
-        </span>
-      </div>
-
       {tierRows.length === 0 || dateColumns.length === 0 ? (
         <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 py-14 text-center">
           <p className="text-sm font-semibold text-slate-700">
@@ -283,8 +265,10 @@ export function MatrixTableView({
                       comp.winner === "modetour"
                         ? "border-emerald-300 bg-emerald-50/45 hover:border-emerald-500"
                         : comp.winner === "hanatour"
-                          ? "border-rose-400 bg-rose-50/85 ring-1 ring-rose-300/60 hover:border-rose-500 hover:bg-rose-100/70"
-                          : "border-slate-200 bg-slate-50/60 hover:border-blue-400";
+                          ? "border-violet-300 bg-violet-50/45 hover:border-violet-500"
+                          : comp.winner === "equal"
+                            ? "border-amber-300 bg-amber-50/65 hover:border-amber-500"
+                            : "border-slate-200 bg-slate-50/60 hover:border-blue-400";
 
                     return (
                       <td

@@ -114,7 +114,7 @@ export function DayDetailDrawer({
                         isHighlighted
                           ? "border-blue-500 bg-white ring-1 ring-blue-500/30"
                           : comp.winner === "hanatour"
-                            ? "border-rose-300 bg-rose-50/70"
+                            ? "border-violet-300 bg-violet-50/50"
                             : "border-slate-200 bg-white"
                       }`}
                     >
