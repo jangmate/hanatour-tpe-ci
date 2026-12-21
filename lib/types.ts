@@ -7,13 +7,7 @@ export type BookingStatus =
 
 export type CollectLogStatus = "success" | "blocked" | "error";
 
-export type TargetMonth =
-  | "202701"
-  | "202702"
-  | "202703"
-  | "202704"
-  | "202705"
-  | "202706";
+export type TargetMonth = string;
 
 export type MasterProduct = {
   master_code: string;

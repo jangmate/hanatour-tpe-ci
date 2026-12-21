@@ -101,7 +101,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         ok: false,
         code: "INVALID_MONTH",
         message:
-          "targetMonth는 202701~202706 중 하나의 단일 월 코드여야 합니다.",
+          "targetMonth는 YYYYMM 형식의 유효한 단일 월 코드여야 합니다.",
       },
       { status: 400, headers: { "Cache-Control": "no-store" } },
     );

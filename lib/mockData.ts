@@ -1,4 +1,4 @@
-import { TARGET_MONTHS } from "./constants";
+import { getTargetMonths } from "./constants";
 import type {
   BookingStatus,
   CollectLogInsert,
@@ -176,21 +176,22 @@ function roundToTenThousand(amount: number): number {
 
 export const INITIAL_SEED_LOG_MESSAGE = "[MOCK] 초기 시드 데이터 적재";
 
-const LOG_OFFSETS_MINUTES: Record<TargetMonth, number> = {
-  "202701": 25,
-  "202702": 180,
-  "202703": 60 * 24,
-  "202704": 60 * 48,
-  "202705": 60 * 72,
-  "202706": 60 * 120,
-};
+const LOG_OFFSETS_MINUTES = [
+  25,
+  180,
+  60 * 24,
+  60 * 48,
+  60 * 72,
+  60 * 120,
+] as const;
 
 export function generateMockDataset(now: Date = new Date()): MockDataset {
   const dailyPackages: DailyPackageInsert[] = [];
   const monthCounts = new Map<TargetMonth, number>();
   const nowIso = now.toISOString();
+  const targetMonths = getTargetMonths(now);
 
-  for (const monthMeta of TARGET_MONTHS) {
+  for (const monthMeta of targetMonths) {
     monthCounts.set(monthMeta.code, 0);
     const maxDays = getDaysInMonth(monthMeta.year, monthMeta.month);
     const seasonMultiplier = getMonthSeasonMultiplier(monthMeta.month);
@@ -312,8 +313,8 @@ export function generateMockDataset(now: Date = new Date()): MockDataset {
     },
   );
 
-  const collectLogs: CollectLogInsert[] = TARGET_MONTHS.map((monthMeta) => {
-    const offsetMinutes = LOG_OFFSETS_MINUTES[monthMeta.code] ?? 60;
+  const collectLogs: CollectLogInsert[] = targetMonths.map((monthMeta, idx) => {
+    const offsetMinutes = LOG_OFFSETS_MINUTES[idx] ?? 60;
     const createdAt = new Date(
       now.getTime() - offsetMinutes * 60 * 1000,
     ).toISOString();

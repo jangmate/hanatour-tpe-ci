@@ -1,11 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import {
-  PRODUCT_PAIRS,
-  TARGET_MONTHS,
-  type TierCode,
-} from "@/lib/constants";
+import type { TargetMonthMeta, TierCode } from "@/lib/constants";
 import type { TargetMonth } from "@/lib/types";
 import {
   buildComparisonIndex,
@@ -18,14 +14,13 @@ import type { EnrichedDailyPackage } from "@/lib/utils/filters";
 import { formatFlooredDiffWon, formatPrice } from "@/lib/utils/format";
 
 interface CalendarViewProps {
+  targetMonths: readonly TargetMonthMeta[];
   activeMonth: TargetMonth;
   activeTier: TierCode;
-  selectedTiersFilter: TierCode[];
   packages: EnrichedDailyPackage[];
   selectedDate: string | null;
   hasActiveFilters: boolean;
   onSelectMonth: (month: TargetMonth) => void;
-  onSelectTier: (tier: TierCode) => void;
   onSelectDate: (dateStr: string, tier: TierCode) => void;
   onResetFilters: () => void;
 }
@@ -33,22 +28,18 @@ interface CalendarViewProps {
 const WEEKDAY_HEADERS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 export function CalendarView({
+  targetMonths,
   activeMonth,
   activeTier,
-  selectedTiersFilter,
   packages,
   selectedDate,
   hasActiveFilters,
   onSelectMonth,
-  onSelectTier,
   onSelectDate,
   onResetFilters,
 }: CalendarViewProps) {
   const monthMeta =
-    TARGET_MONTHS.find((m) => m.code === activeMonth) ?? TARGET_MONTHS[0];
-
-  const effectiveTier: TierCode =
-    selectedTiersFilter.length === 1 ? selectedTiersFilter[0] : activeTier;
+    targetMonths.find((m) => m.code === activeMonth) ?? targetMonths[0];
 
   const comparisonMap = useMemo(
     () => buildComparisonIndex(packages),
@@ -56,11 +47,11 @@ export function CalendarView({
   );
 
   const monthTabsMeta = useMemo(() => {
-    return TARGET_MONTHS.map((m) => {
+    return targetMonths.map((m) => {
       const prefix = `${m.year}-${String(m.month).padStart(2, "0")}`;
       const monthComps: DateTierComparison[] = [];
       for (const comp of comparisonMap.values()) {
-        if (comp.tier === effectiveTier && comp.dateStr.startsWith(prefix)) {
+        if (comp.tier === activeTier && comp.dateStr.startsWith(prefix)) {
           monthComps.push(comp);
         }
       }
@@ -72,14 +63,14 @@ export function CalendarView({
         hanaCheaperCount: stats.hanaCheaperCount,
       };
     });
-  }, [comparisonMap, effectiveTier]);
+  }, [comparisonMap, activeTier, targetMonths]);
 
   const { dayComparisons, summaryStats } = useMemo(() => {
     const prefix = `${monthMeta.year}-${String(monthMeta.month).padStart(2, "0")}`;
     const map = new Map<string, DateTierComparison>();
 
     for (const comp of comparisonMap.values()) {
-      if (comp.tier === effectiveTier && comp.dateStr.startsWith(prefix)) {
+      if (comp.tier === activeTier && comp.dateStr.startsWith(prefix)) {
         map.set(comp.dateStr, comp);
       }
     }
@@ -88,7 +79,7 @@ export function CalendarView({
       dayComparisons: map,
       summaryStats: summarizeComparisons(map.values()),
     };
-  }, [comparisonMap, effectiveTier, monthMeta]);
+  }, [comparisonMap, activeTier, monthMeta]);
 
   const calendarCells = useMemo(() => {
     const daysInMonth = new Date(
@@ -116,54 +107,10 @@ export function CalendarView({
     return cells;
   }, [monthMeta]);
 
-  const activePair = PRODUCT_PAIRS.find((p) => p.tier === effectiveTier);
-
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-      {/* 등급 비교 탭 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {PRODUCT_PAIRS.map((pair) => {
-            const active = pair.tier === effectiveTier;
-            const disabled =
-              selectedTiersFilter.length > 0 &&
-              !selectedTiersFilter.includes(pair.tier);
-            return (
-              <button
-                key={pair.tier}
-                type="button"
-                disabled={disabled}
-                onClick={() => onSelectTier(pair.tier)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-                  active
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : disabled
-                      ? "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {pair.tier} 비교
-              </button>
-            );
-          })}
-        </div>
-
-        {activePair && (
-          <p className="text-[11px] font-medium text-slate-500">
-            하나투어{" "}
-            <code className="font-mono text-violet-700">
-              {activePair.hanatourMasterCode}
-            </code>{" "}
-            ↔ 모두투어{" "}
-            <code className="font-mono text-emerald-700">
-              {activePair.modetourProductCode2}
-            </code>
-          </p>
-        )}
-      </div>
-
+    <div>
       {/* 월 탭 */}
-      <div className="mt-3 flex gap-2 overflow-x-auto pb-2">
+      <div className="mt-3.5 flex gap-2 overflow-x-auto pb-2">
         {monthTabsMeta.map((tab) => {
           const active = tab.code === activeMonth;
           return (
@@ -259,7 +206,7 @@ export function CalendarView({
       {dayComparisons.size === 0 ? (
         <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 py-14 text-center">
           <p className="text-sm font-semibold text-slate-700">
-            {monthMeta.label} ({effectiveTier})에 표시할 비교 데이터가 없습니다.
+            {monthMeta.label} ({activeTier})에 표시할 비교 데이터가 없습니다.
           </p>
           <p className="mt-1 text-xs text-slate-500">
             상단 월 카드의 [갱신] 버튼으로 해당 월을 수집하거나 필터를 완화해
@@ -325,11 +272,11 @@ export function CalendarView({
 
                 return (
                   <button
-                    key={buildComparisonKey(cell.dateStr, effectiveTier)}
+                    key={buildComparisonKey(cell.dateStr, activeTier)}
                     type="button"
                     disabled={!comp}
                     onClick={() =>
-                      comp && onSelectDate(cell.dateStr!, effectiveTier)
+                      comp && onSelectDate(cell.dateStr!, activeTier)
                     }
                     className={`flex min-h-[106px] flex-col justify-between rounded-xl border p-2 text-left transition sm:min-h-[118px] sm:p-2.5 ${cellBg}`}
                   >
@@ -399,6 +346,6 @@ export function CalendarView({
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

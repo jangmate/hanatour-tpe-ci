@@ -1,8 +1,8 @@
 import {
   HANATOUR_MASTER_CODES,
   MODETOUR_MASTER_CODES,
+  parseTargetMonthMeta,
   type ProviderCode,
-  TARGET_MONTHS,
   type TargetMonthMeta,
 } from "@/lib/constants";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
@@ -57,13 +57,13 @@ export interface SafeCollectResult {
 }
 
 export function isValidTargetMonth(value: string): value is TargetMonth {
-  return TARGET_MONTHS.some((m) => m.code === value);
+  return parseTargetMonthMeta(value) !== null;
 }
 
 export function getTargetMonthMeta(
   targetMonth: TargetMonth,
 ): TargetMonthMeta | undefined {
-  return TARGET_MONTHS.find((m) => m.code === targetMonth);
+  return parseTargetMonthMeta(targetMonth) ?? undefined;
 }
 
 async function writeCollectLog(params: {
@@ -170,7 +170,7 @@ export async function runSafeCollect(
       totalDelayMs: 0,
       durationMs: Date.now() - startedAt,
       ttlMinutes,
-      message: `지원하지 않는 조회 월(${options.targetMonth})입니다. 202701~202706 중 하나를 지정해 주세요.`,
+      message: `지원하지 않는 조회 월(${options.targetMonth})입니다. YYYYMM 형식의 유효한 월 코드(예: 202612)를 지정해 주세요.`,
       errorCode: "INVALID_MONTH",
     };
   }

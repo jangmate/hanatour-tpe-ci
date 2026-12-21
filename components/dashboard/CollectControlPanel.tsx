@@ -1,6 +1,6 @@
 "use client";
 
-import { TARGET_MONTHS } from "@/lib/constants";
+import type { TargetMonthMeta } from "@/lib/constants";
 import type { CollectLog, TargetMonth } from "@/lib/types";
 import { formatRelativeTime } from "@/lib/utils/format";
 
@@ -12,6 +12,7 @@ export interface CollectFeedback {
 }
 
 interface CollectControlPanelProps {
+  targetMonths: readonly TargetMonthMeta[];
   source: "supabase" | "mock-fallback";
   warning: string | null;
   collectLogs: CollectLog[];
@@ -73,6 +74,7 @@ function getFeedbackBoxClass(type: CollectFeedback["type"]): string {
 }
 
 export function CollectControlPanel({
+  targetMonths,
   source,
   warning,
   collectLogs,
@@ -155,7 +157,7 @@ export function CollectControlPanel({
         <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs font-medium text-blue-900">
           <span className="inline-block h-2.5 w-2.5 animate-ping rounded-full bg-blue-600" />
           <span>
-            {TARGET_MONTHS.find((m) => m.code === collectingMonth)?.label ??
+            {targetMonths.find((m) => m.code === collectingMonth)?.label ??
               collectingMonth}{" "}
             안전 분할 수집 실행 중... (요청 간 1.5~3초 랜덤 대기, 동시성 1)
           </span>
@@ -202,7 +204,7 @@ export function CollectControlPanel({
       )}
 
       <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-        {TARGET_MONTHS.map((month) => {
+        {targetMonths.map((month) => {
           const latestLog = getLatestLogForMonth(collectLogs, month.code);
           const relTime = formatRelativeTime(latestLog?.created_at);
           const isActive = activeMonth === month.code;

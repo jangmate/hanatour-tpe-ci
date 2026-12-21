@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { TARGET_MONTHS, TRACKED_MASTER_CODES } from "@/lib/constants";
+import { getTargetMonths, TRACKED_MASTER_CODES } from "@/lib/constants";
 import { generateMockDataset } from "@/lib/mockData";
 import {
   createSupabaseServerClient,
@@ -83,8 +83,9 @@ export async function GET(): Promise<NextResponse<PackagesApiResponse>> {
 
   try {
     const supabase = createSupabaseServerClient();
-    const startDate = TARGET_MONTHS[0].startDate;
-    const endDate = TARGET_MONTHS[TARGET_MONTHS.length - 1].endDate;
+    const targetMonths = getTargetMonths(new Date());
+    const startDate = targetMonths[0].startDate;
+    const endDate = targetMonths[targetMonths.length - 1].endDate;
 
     const trackedCodes = [...TRACKED_MASTER_CODES];
 

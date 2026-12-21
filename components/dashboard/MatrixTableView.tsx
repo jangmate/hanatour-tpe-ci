@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   PRODUCT_PAIRS,
-  TARGET_MONTHS,
+  type TargetMonthMeta,
   TIER_ORDER,
   type TierCode,
 } from "@/lib/constants";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/utils/format";
 
 interface MatrixTableViewProps {
+  targetMonths: readonly TargetMonthMeta[];
   activeMonth: TargetMonth;
   selectedTiersFilter: TierCode[];
   packages: EnrichedDailyPackage[];
@@ -34,6 +35,7 @@ interface MatrixTableViewProps {
 }
 
 export function MatrixTableView({
+  targetMonths,
   activeMonth,
   selectedTiersFilter,
   packages,
@@ -45,7 +47,11 @@ export function MatrixTableView({
   const [scope, setScope] = useState<"month" | "all">("month");
 
   const activeMonthMeta =
-    TARGET_MONTHS.find((m) => m.code === activeMonth) ?? TARGET_MONTHS[0];
+    targetMonths.find((m) => m.code === activeMonth) ?? targetMonths[0];
+  const rangeLabel =
+    targetMonths.length > 0
+      ? `${targetMonths[0].shortLabel}~${targetMonths[targetMonths.length - 1].shortLabel}`
+      : "전체";
 
   const scopedPackages = useMemo(() => {
     if (scope === "all") {
@@ -97,7 +103,7 @@ export function MatrixTableView({
   }, [scopedPackages, selectedTiersFilter]);
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+    <div className="mt-3.5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg bg-slate-100 p-1">
@@ -121,13 +127,13 @@ export function MatrixTableView({
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              1~6월 전체
+              {rangeLabel} 전체
             </button>
           </div>
 
           {scope === "month" && (
             <div className="flex flex-wrap gap-1">
-              {TARGET_MONTHS.map((m) => (
+              {targetMonths.map((m) => (
                 <button
                   key={m.code}
                   type="button"
@@ -175,8 +181,8 @@ export function MatrixTableView({
             비교표에 표시할 데이터가 없습니다.
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            다른 월이나 1~6월 전체 보기를 선택하거나, 상단 [갱신] 버튼으로
-            수집해 보세요.
+            다른 월이나 {rangeLabel} 전체 보기를 선택하거나, 상단 [갱신]
+            버튼으로 수집해 보세요.
           </p>
           {hasActiveFilters && (
             <button
@@ -339,6 +345,6 @@ export function MatrixTableView({
           </table>
         </div>
       )}
-    </section>
+    </div>
   );
 }

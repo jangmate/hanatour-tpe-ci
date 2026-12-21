@@ -6,7 +6,8 @@ import { SetupStatusCard } from "@/components/SetupStatusCard";
 import type { SafeCollectResult } from "@/lib/collector/service";
 import {
   DEFAULT_SEARCH_CONDITIONS,
-  TARGET_MONTHS,
+  getTargetMonths,
+  type TargetMonthMeta,
   type TierCode,
 } from "@/lib/constants";
 import type { TargetMonth } from "@/lib/types";
@@ -23,7 +24,7 @@ import {
   type DashboardFilters,
   type DashboardViewMode,
 } from "@/lib/utils/filters";
-import { formatFlooredDiffWon, formatPrice } from "@/lib/utils/format";
+import { formatPrice } from "@/lib/utils/format";
 import { CalendarView } from "./CalendarView";
 import {
   type CollectFeedback,
@@ -75,8 +76,13 @@ export function DashboardClient() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showHealthCard, setShowHealthCard] = useState<boolean>(false);
 
+  const [targetMonths, setTargetMonths] = useState<TargetMonthMeta[]>(() =>
+    getTargetMonths(),
+  );
   const [viewMode, setViewMode] = useState<DashboardViewMode>("calendar");
-  const [activeMonth, setActiveMonth] = useState<TargetMonth>("202701");
+  const [activeMonth, setActiveMonth] = useState<TargetMonth>(
+    () => getTargetMonths()[0].code,
+  );
   const [activeTier, setActiveTier] = useState<TierCode>("S");
   const [filters, setFilters] = useState<DashboardFilters>(
     DEFAULT_DASHBOARD_FILTERS,
@@ -107,7 +113,21 @@ export function DashboardClient() {
     return (await response.json()) as PackagesApiResponse;
   }, []);
 
+  const syncTargetMonths = useCallback(() => {
+    const latest = getTargetMonths(new Date());
+    setTargetMonths((prev) => {
+      const same =
+        prev.length === latest.length &&
+        prev.every((m, idx) => m.code === latest[idx]?.code);
+      return same ? prev : latest;
+    });
+    setActiveMonth((prev) =>
+      latest.some((m) => m.code === prev) ? prev : latest[0].code,
+    );
+  }, []);
+
   const reloadPackages = useCallback(async () => {
+    syncTargetMonths();
     setLoading(true);
     setLoadError(null);
     try {
@@ -122,7 +142,7 @@ export function DashboardClient() {
     } finally {
       setLoading(false);
     }
-  }, [fetchPackages]);
+  }, [fetchPackages, syncTargetMonths]);
 
   useEffect(() => {
     let active = true;
@@ -165,10 +185,22 @@ export function DashboardClient() {
     [enrichedPackages, filters],
   );
 
-  const overallStats = useMemo(() => {
+  const monthlyMinPrices = useMemo(() => {
     const compMap = buildComparisonIndex(filteredPackages);
-    return summarizeComparisons(compMap.values());
-  }, [filteredPackages]);
+    return targetMonths.slice(0, 4).map((m) => {
+      const prefix = `${m.year}-${String(m.month).padStart(2, "0")}`;
+      const monthComps = Array.from(compMap.values()).filter((comp) =>
+        comp.dateStr.startsWith(prefix),
+      );
+      const stats = summarizeComparisons(monthComps);
+      return {
+        ...m,
+        prefix,
+        hanaMinPrice: stats.hanaMinPrice,
+        modeMinPrice: stats.modeMinPrice,
+      };
+    });
+  }, [filteredPackages, targetMonths]);
 
   const monthProviderCounts = useMemo(() => {
     const map = {} as Record<
@@ -176,7 +208,7 @@ export function DashboardClient() {
       { hanatour: number; modetour: number; filtered: number; total: number }
     >;
 
-    for (const m of TARGET_MONTHS) {
+    for (const m of targetMonths) {
       const prefix = `${m.year}-${String(m.month).padStart(2, "0")}`;
       const monthAll = enrichedPackages.filter((p) =>
         p.departure_date.startsWith(prefix),
@@ -193,7 +225,7 @@ export function DashboardClient() {
     }
 
     return map;
-  }, [enrichedPackages, filteredPackages]);
+  }, [enrichedPackages, filteredPackages, targetMonths]);
 
   const drawerItems = useMemo(() => {
     if (!drawerState) return [];
@@ -283,6 +315,8 @@ export function DashboardClient() {
         return;
       }
 
+      syncTargetMonths();
+
       const storedPasscode = readStoredPasscode();
       if (!storedPasscode) {
         setPendingCollect({ month, force });
@@ -293,7 +327,7 @@ export function DashboardClient() {
 
       void executeCollect(month, force, storedPasscode);
     },
-    [collectingMonth, executeCollect],
+    [collectingMonth, executeCollect, syncTargetMonths],
   );
 
   const handlePasscodeSubmit = useCallback(
@@ -329,8 +363,19 @@ export function DashboardClient() {
     downloadPackagesCsv(filteredPackages);
   }, [filteredPackages]);
 
+  const handleChangeViewMode = useCallback(
+    (mode: DashboardViewMode) => {
+      setViewMode(mode);
+      if (mode === "calendar" && filters.selectedTiers.length > 0) {
+        setActiveTier(filters.selectedTiers[0]);
+        setFilters((prev) => ({ ...prev, selectedTiers: [] }));
+      }
+    },
+    [filters.selectedTiers],
+  );
+
   const pendingLabel = pendingCollect
-    ? TARGET_MONTHS.find((m) => m.code === pendingCollect.month)?.label ??
+    ? targetMonths.find((m) => m.code === pendingCollect.month)?.label ??
       pendingCollect.month
     : null;
 
@@ -346,9 +391,6 @@ export function DashboardClient() {
               </span>
               <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
                 중화항공 ({DEFAULT_SEARCH_CONDITIONS.depAirCds})
-              </span>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                S · M · CA 1:1 비교
               </span>
             </div>
             <h1 className="mt-2.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
@@ -367,49 +409,38 @@ export function DashboardClient() {
           </div>
         </div>
 
-        {/* 비교 요약 KPI */}
-        <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4 sm:gap-4">
-          <div className="rounded-xl bg-emerald-50/70 px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-emerald-700">
-              모두투어 저렴 (전체 비교)
-            </p>
-            <p className="mt-0.5 font-mono text-base font-bold text-emerald-700 sm:text-lg">
-              {overallStats.modeCheaperCount}건
-              {overallStats.avgModeSave !== null && (
-                <span className="ml-1 text-xs font-medium">
-                  (평균 {formatFlooredDiffWon(overallStats.avgModeSave)})
-                </span>
-              )}
-            </p>
-          </div>
-          <div className="rounded-xl bg-violet-50/70 px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-violet-700">
-              하나투어 저렴 (전체 비교)
-            </p>
-            <p className="mt-0.5 font-mono text-base font-bold text-violet-700 sm:text-lg">
-              {overallStats.hanaCheaperCount}건
-              {overallStats.avgHanaSave !== null && (
-                <span className="ml-1 text-xs font-medium">
-                  (평균 {formatFlooredDiffWon(overallStats.avgHanaSave)})
-                </span>
-              )}
-            </p>
-          </div>
-          <div className="rounded-xl bg-slate-50 px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-violet-700">
-              하나투어 최저가
-            </p>
-            <p className="mt-0.5 font-mono text-base font-bold text-violet-700 sm:text-lg">
-              {formatPrice(overallStats.hanaMinPrice)}
-            </p>
-          </div>
-          <div className="rounded-xl bg-slate-50 px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-emerald-700">
-              모두투어 최저가
-            </p>
-            <p className="mt-0.5 font-mono text-base font-bold text-emerald-700 sm:text-lg">
-              {formatPrice(overallStats.modeMinPrice)}
-            </p>
+        {/* 월별 최저가 (조회 시점 기준 4개월) */}
+        <div className="mt-4 border-t border-slate-100 pt-4">
+          <p className="text-xs font-semibold text-slate-600">월별 최저가</p>
+          <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {monthlyMinPrices.map((item) => (
+              <div
+                key={item.prefix}
+                className="rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5"
+              >
+                <p className="text-xs font-bold text-slate-800">
+                  {item.shortLabel}
+                </p>
+                <div className="mt-1.5 space-y-1 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-violet-700">
+                      하나투어
+                    </span>
+                    <span className="font-mono font-bold text-violet-700">
+                      {formatPrice(item.hanaMinPrice)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-emerald-700">
+                      모두투어
+                    </span>
+                    <span className="font-mono font-bold text-emerald-700">
+                      {formatPrice(item.modeMinPrice)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </header>
@@ -432,12 +463,12 @@ export function DashboardClient() {
       {loading && !payload ? (
         <div className="space-y-4">
           <div className="h-44 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-          <div className="h-36 animate-pulse rounded-2xl border border-slate-200 bg-white" />
           <div className="h-96 animate-pulse rounded-2xl border border-slate-200 bg-white" />
         </div>
       ) : (
         <>
           <CollectControlPanel
+            targetMonths={targetMonths}
             source={payload?.source ?? "mock-fallback"}
             warning={payload?.warning ?? null}
             collectLogs={collectLogs}
@@ -460,42 +491,46 @@ export function DashboardClient() {
             onDismissFeedback={() => setCollectFeedback(null)}
           />
 
-          <FilterBar
-            viewMode={viewMode}
-            filters={filters}
-            onChangeViewMode={setViewMode}
-            onChangeFilters={setFilters}
-            onResetFilters={() => setFilters(DEFAULT_DASHBOARD_FILTERS)}
-          />
-
-          {viewMode === "calendar" ? (
-            <CalendarView
-              activeMonth={activeMonth}
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <FilterBar
+              viewMode={viewMode}
               activeTier={activeTier}
-              selectedTiersFilter={filters.selectedTiers}
-              packages={filteredPackages}
-              selectedDate={drawerState?.dateStr ?? null}
-              hasActiveFilters={hasActiveFilters}
-              onSelectMonth={setActiveMonth}
+              filters={filters}
+              onChangeViewMode={handleChangeViewMode}
               onSelectTier={setActiveTier}
-              onSelectDate={(dateStr, tier) =>
-                setDrawerState({ dateStr, tier })
-              }
+              onChangeFilters={setFilters}
               onResetFilters={() => setFilters(DEFAULT_DASHBOARD_FILTERS)}
             />
-          ) : (
-            <MatrixTableView
-              activeMonth={activeMonth}
-              selectedTiersFilter={filters.selectedTiers}
-              packages={filteredPackages}
-              hasActiveFilters={hasActiveFilters}
-              onSelectMonth={setActiveMonth}
-              onSelectCell={(dateStr, tier) =>
-                setDrawerState({ dateStr, tier })
-              }
-              onResetFilters={() => setFilters(DEFAULT_DASHBOARD_FILTERS)}
-            />
-          )}
+
+            {viewMode === "calendar" ? (
+              <CalendarView
+                targetMonths={targetMonths}
+                activeMonth={activeMonth}
+                activeTier={activeTier}
+                packages={filteredPackages}
+                selectedDate={drawerState?.dateStr ?? null}
+                hasActiveFilters={hasActiveFilters}
+                onSelectMonth={setActiveMonth}
+                onSelectDate={(dateStr, tier) =>
+                  setDrawerState({ dateStr, tier })
+                }
+                onResetFilters={() => setFilters(DEFAULT_DASHBOARD_FILTERS)}
+              />
+            ) : (
+              <MatrixTableView
+                targetMonths={targetMonths}
+                activeMonth={activeMonth}
+                selectedTiersFilter={filters.selectedTiers}
+                packages={filteredPackages}
+                hasActiveFilters={hasActiveFilters}
+                onSelectMonth={setActiveMonth}
+                onSelectCell={(dateStr, tier) =>
+                  setDrawerState({ dateStr, tier })
+                }
+                onResetFilters={() => setFilters(DEFAULT_DASHBOARD_FILTERS)}
+              />
+            )}
+          </section>
         </>
       )}
 

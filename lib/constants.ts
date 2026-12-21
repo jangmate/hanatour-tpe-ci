@@ -21,62 +21,68 @@ export interface TargetMonthMeta {
   endDate: string;
 }
 
-export const TARGET_MONTHS: readonly TargetMonthMeta[] = [
-  {
-    code: "202701",
-    label: "2027년 1월",
-    shortLabel: "1월",
-    year: 2027,
-    month: 1,
-    startDate: "2027-01-01",
-    endDate: "2027-01-31",
-  },
-  {
-    code: "202702",
-    label: "2027년 2월",
-    shortLabel: "2월",
-    year: 2027,
-    month: 2,
-    startDate: "2027-02-01",
-    endDate: "2027-02-28",
-  },
-  {
-    code: "202703",
-    label: "2027년 3월",
-    shortLabel: "3월",
-    year: 2027,
-    month: 3,
-    startDate: "2027-03-01",
-    endDate: "2027-03-31",
-  },
-  {
-    code: "202704",
-    label: "2027년 4월",
-    shortLabel: "4월",
-    year: 2027,
-    month: 4,
-    startDate: "2027-04-01",
-    endDate: "2027-04-30",
-  },
-  {
-    code: "202705",
-    label: "2027년 5월",
-    shortLabel: "5월",
-    year: 2027,
-    month: 5,
-    startDate: "2027-05-01",
-    endDate: "2027-05-31",
-  },
-  {
-    code: "202706",
-    label: "2027년 6월",
-    shortLabel: "6월",
-    year: 2027,
-    month: 6,
-    startDate: "2027-06-01",
-    endDate: "2027-06-30",
-  },
-] as const;
+export const TARGET_MONTH_COUNT = 6;
+
+export function buildTargetMonthMeta(
+  year: number,
+  month: number,
+): TargetMonthMeta {
+  const mm = String(month).padStart(2, "0");
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const dd = String(lastDay).padStart(2, "0");
+  return {
+    code: `${year}${mm}`,
+    label: `${year}년 ${month}월`,
+    shortLabel: `${month}월`,
+    year,
+    month,
+    startDate: `${year}-${mm}-01`,
+    endDate: `${year}-${mm}-${dd}`,
+  };
+}
+
+export function parseTargetMonthMeta(code: string): TargetMonthMeta | null {
+  const match = /^(\d{4})(0[1-9]|1[0-2])$/.exec(code);
+  if (!match) {
+    return null;
+  }
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  if (year < 2024 || year > 2035) {
+    return null;
+  }
+  return buildTargetMonthMeta(year, month);
+}
+
+export function getTargetMonths(
+  now: Date = new Date(),
+  count: number = TARGET_MONTH_COUNT,
+): TargetMonthMeta[] {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "numeric",
+  }).formatToParts(now);
+
+  const baseYear = Number.parseInt(
+    parts.find((p) => p.type === "year")?.value ?? String(now.getUTCFullYear()),
+    10,
+  );
+  const baseMonth = Number.parseInt(
+    parts.find((p) => p.type === "month")?.value ??
+      String(now.getUTCMonth() + 1),
+    10,
+  );
+
+  return Array.from({ length: count }, (_, offset) => {
+    const totalMonthIndex = baseYear * 12 + (baseMonth - 1) + offset;
+    const year = Math.floor(totalMonthIndex / 12);
+    const month = (totalMonthIndex % 12) + 1;
+    return buildTargetMonthMeta(year, month);
+  });
+}
+
+export const TARGET_MONTHS: readonly TargetMonthMeta[] = getTargetMonths();
 
 export const BOOKING_STATUS_OPTIONS = [
   "출발확정",
