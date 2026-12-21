@@ -19,8 +19,6 @@ export interface DashboardFilters {
   excludeClosed: boolean;
   selectedTiers: TierCode[];
   cheaperSide: CheaperSideFilter;
-  selectedWeekdays: number[];
-  maxPrice: number | null;
 }
 
 export const DEFAULT_DASHBOARD_FILTERS: DashboardFilters = {
@@ -28,8 +26,6 @@ export const DEFAULT_DASHBOARD_FILTERS: DashboardFilters = {
   excludeClosed: false,
   selectedTiers: [],
   cheaperSide: "all",
-  selectedWeekdays: [],
-  maxPrice: null,
 };
 
 export interface EnrichedDailyPackage extends DailyPackage {
@@ -73,10 +69,6 @@ export function filterPackages(
 ): EnrichedDailyPackage[] {
   const tierSet =
     filters.selectedTiers.length > 0 ? new Set(filters.selectedTiers) : null;
-  const weekdaySet =
-    filters.selectedWeekdays.length > 0
-      ? new Set(filters.selectedWeekdays)
-      : null;
 
   const baseFiltered = packages.filter((pkg) => {
     if (filters.bookableOnly && !isBookableStatus(pkg.booking_status)) {
@@ -86,12 +78,6 @@ export function filterPackages(
       return false;
     }
     if (tierSet && (!pkg.tier || !tierSet.has(pkg.tier))) {
-      return false;
-    }
-    if (weekdaySet && !weekdaySet.has(pkg.weekday)) {
-      return false;
-    }
-    if (filters.maxPrice !== null && pkg.price > filters.maxPrice) {
       return false;
     }
     return true;
@@ -117,7 +103,5 @@ export function countActiveFilters(filters: DashboardFilters): number {
   if (filters.excludeClosed) count += 1;
   if (filters.selectedTiers.length > 0) count += 1;
   if (filters.cheaperSide !== "all") count += 1;
-  if (filters.selectedWeekdays.length > 0) count += 1;
-  if (filters.maxPrice !== null) count += 1;
   return count;
 }

@@ -352,12 +352,8 @@ export function DashboardClient() {
               </span>
             </div>
             <h1 className="mt-2.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              하나투어 vs 모두투어 패키지 일자별 가격 비교
+              패키지 가격 비교
             </h1>
-            <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-              S · M · CA 3개 등급에 대해 하나투어와 모두투어(우리 상품)의 일자별
-              상품가와 차액을 한눈에 비교합니다.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
