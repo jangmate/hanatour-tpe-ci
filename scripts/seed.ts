@@ -1,6 +1,6 @@
 import path from "node:path";
 import { config as loadEnv } from "dotenv";
-import { TARGET_MONTHS } from "../lib/constants";
+import { getTargetMonths } from "../lib/constants";
 import { generateMockDataset, INITIAL_SEED_LOG_MESSAGE } from "../lib/mockData";
 import { createSupabaseAdminClient } from "../lib/supabase/server";
 
@@ -14,7 +14,7 @@ function summarizeByMonth(
   dailyPackages: ReturnType<typeof generateMockDataset>["dailyPackages"],
 ): Record<string, number> {
   const summary: Record<string, number> = {};
-  for (const month of TARGET_MONTHS) {
+  for (const month of getTargetMonths()) {
     const prefix = `${month.year}-${String(month.month).padStart(2, "0")}`;
     summary[month.code] = dailyPackages.filter((pkg) =>
       pkg.departure_date.startsWith(prefix),

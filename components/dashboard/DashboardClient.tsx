@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
 import type { PackagesApiResponse } from "@/app/api/packages/route";
 import { SetupStatusCard } from "@/components/SetupStatusCard";
 import type { SafeCollectResult } from "@/lib/collector/service";
@@ -76,13 +76,9 @@ export function DashboardClient() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showHealthCard, setShowHealthCard] = useState<boolean>(false);
 
-  const [targetMonths, setTargetMonths] = useState<TargetMonthMeta[]>(() =>
-    getTargetMonths(),
-  );
+  const [targetMonths, setTargetMonths] = useState<TargetMonthMeta[]>([]);
   const [viewMode, setViewMode] = useState<DashboardViewMode>("calendar");
-  const [activeMonth, setActiveMonth] = useState<TargetMonth>(
-    () => getTargetMonths()[0].code,
-  );
+  const [activeMonth, setActiveMonth] = useState<TargetMonth>("");
   const [activeTier, setActiveTier] = useState<TierCode>("S");
   const [filters, setFilters] = useState<DashboardFilters>(
     DEFAULT_DASHBOARD_FILTERS,
@@ -146,6 +142,9 @@ export function DashboardClient() {
 
   useEffect(() => {
     let active = true;
+    startTransition(() => {
+      syncTargetMonths();
+    });
     fetchPackages()
       .then((json) => {
         if (active) {
@@ -171,7 +170,7 @@ export function DashboardClient() {
     return () => {
       active = false;
     };
-  }, [fetchPackages]);
+  }, [fetchPackages, syncTargetMonths]);
 
   const collectLogs = useMemo(() => payload?.collectLogs ?? [], [payload]);
 
@@ -413,34 +412,41 @@ export function DashboardClient() {
         <div className="mt-4 border-t border-slate-100 pt-4">
           <p className="text-xs font-semibold text-slate-600">월별 최저가</p>
           <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {monthlyMinPrices.map((item) => (
-              <div
-                key={item.prefix}
-                className="rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5"
-              >
-                <p className="text-xs font-bold text-slate-800">
-                  {item.shortLabel}
-                </p>
-                <div className="mt-1.5 space-y-1 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-violet-700">
-                      하나투어
-                    </span>
-                    <span className="font-mono font-bold text-violet-700">
-                      {formatPrice(item.hanaMinPrice)}
-                    </span>
+            {monthlyMinPrices.length === 0
+              ? Array.from({ length: 4 }, (_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-[76px] animate-pulse rounded-xl border border-slate-100 bg-slate-50"
+                  />
+                ))
+              : monthlyMinPrices.map((item) => (
+                  <div
+                    key={item.prefix}
+                    className="rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5"
+                  >
+                    <p className="text-xs font-bold text-slate-800">
+                      {item.shortLabel}
+                    </p>
+                    <div className="mt-1.5 space-y-1 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-violet-700">
+                          하나투어
+                        </span>
+                        <span className="font-mono font-bold text-violet-700">
+                          {formatPrice(item.hanaMinPrice)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-emerald-700">
+                          모두투어
+                        </span>
+                        <span className="font-mono font-bold text-emerald-700">
+                          {formatPrice(item.modeMinPrice)}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-emerald-700">
-                      모두투어
-                    </span>
-                    <span className="font-mono font-bold text-emerald-700">
-                      {formatPrice(item.modeMinPrice)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))}
+                ))}
           </div>
         </div>
       </header>
@@ -460,7 +466,7 @@ export function DashboardClient() {
         </div>
       )}
 
-      {loading && !payload ? (
+      {(loading && !payload) || targetMonths.length === 0 ? (
         <div className="space-y-4">
           <div className="h-44 animate-pulse rounded-2xl border border-slate-200 bg-white" />
           <div className="h-96 animate-pulse rounded-2xl border border-slate-200 bg-white" />

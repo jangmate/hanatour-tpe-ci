@@ -6,7 +6,7 @@ import {
   isValidTargetMonth,
   runSafeCollect,
 } from "../lib/collector/service";
-import { TARGET_MONTHS } from "../lib/constants";
+import { getTargetMonths } from "../lib/constants";
 
 function loadEnvFiles(): void {
   const rootDir = process.cwd();
@@ -15,7 +15,9 @@ function loadEnvFiles(): void {
 }
 
 function printUsage(): void {
-  const validMonths = TARGET_MONTHS.map((m) => m.code).join(", ");
+  const validMonths = getTargetMonths()
+    .map((m) => m.code)
+    .join(", ");
   console.log(`
 하나투어 vs 모두투어 패키지 안전 분할 수집 CLI
 
@@ -112,7 +114,9 @@ async function main(): Promise<void> {
 
   if (!args.month || !isValidTargetMonth(args.month)) {
     console.error(
-      `[ERROR] 유효한 --month=YYYYMM 인자가 필요합니다. (가능한 값: ${TARGET_MONTHS.map((m) => m.code).join(", ")})`,
+      `[ERROR] 유효한 --month=YYYYMM 인자가 필요합니다. (가능한 값: ${getTargetMonths()
+        .map((m) => m.code)
+        .join(", ")})`,
     );
     printUsage();
     process.exit(1);

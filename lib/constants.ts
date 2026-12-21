@@ -82,8 +82,6 @@ export function getTargetMonths(
   });
 }
 
-export const TARGET_MONTHS: readonly TargetMonthMeta[] = getTargetMonths();
-
 export const BOOKING_STATUS_OPTIONS = [
   "출발확정",
   "예약가능",
