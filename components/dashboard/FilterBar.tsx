@@ -23,7 +23,7 @@ const CHEAPER_SIDE_OPTIONS: ReadonlyArray<{
   label: string;
 }> = [
   { value: "all", label: "전체" },
-  { value: "modetour", label: "모두(우리) 저렴" },
+  { value: "modetour", label: "모두 저렴" },
   { value: "hanatour", label: "하나 저렴" },
 ];
 
@@ -66,7 +66,7 @@ export function FilterBar({
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            월별 비교 캘린더
+            상품별
           </button>
           <button
             type="button"
@@ -79,7 +79,7 @@ export function FilterBar({
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            등급 × 날짜 비교표
+            전체
           </button>
         </div>
 

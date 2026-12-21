@@ -238,8 +238,8 @@ export function MatrixTableView({
                         {tier}
                       </span>
                       <span className="font-mono text-[11px] font-semibold text-slate-600">
-                        모두 {stats.modeCheaperCount}승 · 하나{" "}
-                        {stats.hanaCheaperCount}승
+                        모두 {stats.modeCheaperCount} · 하나{" "}
+                        {stats.hanaCheaperCount}
                       </span>
                     </div>
 

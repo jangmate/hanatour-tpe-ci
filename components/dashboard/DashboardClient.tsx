@@ -201,31 +201,6 @@ export function DashboardClient() {
     });
   }, [filteredPackages, targetMonths]);
 
-  const monthProviderCounts = useMemo(() => {
-    const map = {} as Record<
-      TargetMonth,
-      { hanatour: number; modetour: number; filtered: number; total: number }
-    >;
-
-    for (const m of targetMonths) {
-      const prefix = `${m.year}-${String(m.month).padStart(2, "0")}`;
-      const monthAll = enrichedPackages.filter((p) =>
-        p.departure_date.startsWith(prefix),
-      );
-      const monthFiltered = filteredPackages.filter((p) =>
-        p.departure_date.startsWith(prefix),
-      );
-      map[m.code] = {
-        hanatour: monthAll.filter((p) => p.provider === "hanatour").length,
-        modetour: monthAll.filter((p) => p.provider === "modetour").length,
-        filtered: monthFiltered.length,
-        total: monthAll.length,
-      };
-    }
-
-    return map;
-  }, [enrichedPackages, filteredPackages, targetMonths]);
-
   const drawerItems = useMemo(() => {
     if (!drawerState) return [];
     return filteredPackages.filter(
@@ -479,7 +454,6 @@ export function DashboardClient() {
             warning={payload?.warning ?? null}
             collectLogs={collectLogs}
             activeMonth={activeMonth}
-            monthProviderCounts={monthProviderCounts}
             totalFilteredCount={filteredPackages.length}
             isReloading={loading}
             collectingMonth={collectingMonth}

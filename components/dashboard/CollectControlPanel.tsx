@@ -17,10 +17,6 @@ interface CollectControlPanelProps {
   warning: string | null;
   collectLogs: CollectLog[];
   activeMonth: TargetMonth;
-  monthProviderCounts: Record<
-    TargetMonth,
-    { hanatour: number; modetour: number; filtered: number; total: number }
-  >;
   totalFilteredCount: number;
   isReloading: boolean;
   collectingMonth: TargetMonth | null;
@@ -79,7 +75,6 @@ export function CollectControlPanel({
   warning,
   collectLogs,
   activeMonth,
-  monthProviderCounts,
   totalFilteredCount,
   isReloading,
   collectingMonth,
@@ -98,9 +93,6 @@ export function CollectControlPanel({
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-base font-semibold text-slate-900">
-            월별 수집 현황 및 제어
-          </h2>
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
               source === "supabase"
@@ -209,12 +201,6 @@ export function CollectControlPanel({
           const relTime = formatRelativeTime(latestLog?.created_at);
           const isActive = activeMonth === month.code;
           const isThisCollecting = collectingMonth === month.code;
-          const counts = monthProviderCounts[month.code] ?? {
-            hanatour: 0,
-            modetour: 0,
-            filtered: 0,
-            total: 0,
-          };
 
           return (
             <div
@@ -269,15 +255,6 @@ export function CollectControlPanel({
                 >
                   {isThisCollecting ? "수집 중..." : "갱신"}
                 </button>
-              </div>
-
-              <div className="mt-2.5 flex items-center justify-between border-t border-slate-200/70 pt-2 text-[11px]">
-                <span className="font-mono font-semibold text-violet-700">
-                  하나 {counts.hanatour}
-                </span>
-                <span className="font-mono font-semibold text-emerald-700">
-                  모두 {counts.modetour}
-                </span>
               </div>
             </div>
           );

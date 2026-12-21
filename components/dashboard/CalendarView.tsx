@@ -11,7 +11,7 @@ import {
   summarizeComparisons,
 } from "@/lib/utils/comparison";
 import type { EnrichedDailyPackage } from "@/lib/utils/filters";
-import { formatFlooredDiffWon, formatPrice } from "@/lib/utils/format";
+import { formatPrice } from "@/lib/utils/format";
 
 interface CalendarViewProps {
   targetMonths: readonly TargetMonthMeta[];
@@ -45,25 +45,6 @@ export function CalendarView({
     () => buildComparisonIndex(packages),
     [packages],
   );
-
-  const monthTabsMeta = useMemo(() => {
-    return targetMonths.map((m) => {
-      const prefix = `${m.year}-${String(m.month).padStart(2, "0")}`;
-      const monthComps: DateTierComparison[] = [];
-      for (const comp of comparisonMap.values()) {
-        if (comp.tier === activeTier && comp.dateStr.startsWith(prefix)) {
-          monthComps.push(comp);
-        }
-      }
-      const stats = summarizeComparisons(monthComps);
-      return {
-        ...m,
-        dateCount: monthComps.length,
-        modeCheaperCount: stats.modeCheaperCount,
-        hanaCheaperCount: stats.hanaCheaperCount,
-      };
-    });
-  }, [comparisonMap, activeTier, targetMonths]);
 
   const { dayComparisons, summaryStats } = useMemo(() => {
     const prefix = `${monthMeta.year}-${String(monthMeta.month).padStart(2, "0")}`;
@@ -111,25 +92,20 @@ export function CalendarView({
     <div>
       {/* 월 탭 */}
       <div className="mt-3.5 flex gap-2 overflow-x-auto pb-2">
-        {monthTabsMeta.map((tab) => {
+        {targetMonths.map((tab) => {
           const active = tab.code === activeMonth;
           return (
             <button
               key={tab.code}
               type="button"
               onClick={() => onSelectMonth(tab.code)}
-              className={`flex shrink-0 flex-col items-start rounded-xl border px-3.5 py-2 text-left transition ${
+              className={`flex shrink-0 items-center rounded-xl border px-3.5 py-2 text-left transition ${
                 active
                   ? "border-blue-600 bg-blue-50 text-blue-900 ring-1 ring-blue-600/20"
                   : "border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-white"
               }`}
             >
               <span className="text-xs font-bold">{tab.label}</span>
-              <span className="mt-0.5 font-mono text-[11px] text-slate-500">
-                {tab.dateCount > 0
-                  ? `모두 ${tab.modeCheaperCount}승 · 하나 ${tab.hanaCheaperCount}승`
-                  : "미수집 / 없음"}
-              </span>
             </button>
           );
         })}
@@ -143,11 +119,6 @@ export function CalendarView({
           </p>
           <p className="mt-0.5 font-mono text-sm font-bold text-emerald-700 sm:text-base">
             {summaryStats.modeCheaperCount}일
-            {summaryStats.avgModeSave !== null && (
-              <span className="ml-1 text-xs font-medium">
-                (평균 {formatFlooredDiffWon(summaryStats.avgModeSave)})
-              </span>
-            )}
           </p>
         </div>
         <div>
@@ -156,11 +127,6 @@ export function CalendarView({
           </p>
           <p className="mt-0.5 font-mono text-sm font-bold text-violet-700 sm:text-base">
             {summaryStats.hanaCheaperCount}일
-            {summaryStats.avgHanaSave !== null && (
-              <span className="ml-1 text-xs font-medium">
-                (평균 {formatFlooredDiffWon(summaryStats.avgHanaSave)})
-              </span>
-            )}
           </p>
         </div>
         <div>
