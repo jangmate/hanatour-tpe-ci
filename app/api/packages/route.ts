@@ -88,8 +88,10 @@ export async function GET(): Promise<NextResponse<PackagesApiResponse>> {
     const endDate = targetMonths[targetMonths.length - 1].endDate;
 
     const trackedCodes = [...TRACKED_MASTER_CODES];
+    const PAGE_SIZE = 1000;
+    const MAX_PAGES = 10;
 
-    const [masterRes, logsRes] = await Promise.all([
+    const [masterRes, logsRes, firstDailyRes] = await Promise.all([
       supabase
         .from("master_products")
         .select("*")
@@ -101,23 +103,7 @@ export async function GET(): Promise<NextResponse<PackagesApiResponse>> {
         .select("*")
         .order("created_at", { ascending: false })
         .limit(100),
-    ]);
-
-    if (masterRes.error) {
-      throw new Error(`master_products 조회 오류: ${masterRes.error.message}`);
-    }
-    if (logsRes.error) {
-      throw new Error(`collect_logs 조회 오류: ${logsRes.error.message}`);
-    }
-
-    const dailyPackages: DailyPackage[] = [];
-    const PAGE_SIZE = 1000;
-    const MAX_PAGES = 10;
-
-    for (let page = 0; page < MAX_PAGES; page += 1) {
-      const from = page * PAGE_SIZE;
-      const to = from + PAGE_SIZE - 1;
-      const { data, error } = await supabase
+      supabase
         .from("daily_packages")
         .select("*")
         .in("master_code", trackedCodes)
@@ -126,20 +112,51 @@ export async function GET(): Promise<NextResponse<PackagesApiResponse>> {
         .order("departure_date", { ascending: true })
         .order("price", { ascending: true })
         .order("id", { ascending: true })
-        .range(from, to);
+        .range(0, PAGE_SIZE - 1),
+    ]);
 
-      if (error) {
-        throw new Error(`daily_packages 조회 오류: ${error.message}`);
-      }
+    if (masterRes.error) {
+      throw new Error(`master_products 조회 오류: ${masterRes.error.message}`);
+    }
+    if (logsRes.error) {
+      throw new Error(`collect_logs 조회 오류: ${logsRes.error.message}`);
+    }
+    if (firstDailyRes.error) {
+      throw new Error(
+        `daily_packages 조회 오류: ${firstDailyRes.error.message}`,
+      );
+    }
 
-      if (!data || data.length === 0) {
-        break;
-      }
+    const dailyPackages: DailyPackage[] = [...(firstDailyRes.data ?? [])];
 
-      dailyPackages.push(...data);
+    if ((firstDailyRes.data?.length ?? 0) === PAGE_SIZE) {
+      for (let page = 1; page < MAX_PAGES; page += 1) {
+        const from = page * PAGE_SIZE;
+        const to = from + PAGE_SIZE - 1;
+        const { data, error } = await supabase
+          .from("daily_packages")
+          .select("*")
+          .in("master_code", trackedCodes)
+          .gte("departure_date", startDate)
+          .lte("departure_date", endDate)
+          .order("departure_date", { ascending: true })
+          .order("price", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to);
 
-      if (data.length < PAGE_SIZE) {
-        break;
+        if (error) {
+          throw new Error(`daily_packages 조회 오류: ${error.message}`);
+        }
+
+        if (!data || data.length === 0) {
+          break;
+        }
+
+        dailyPackages.push(...data);
+
+        if (data.length < PAGE_SIZE) {
+          break;
+        }
       }
     }
 

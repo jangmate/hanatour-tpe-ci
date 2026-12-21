@@ -36,6 +36,56 @@ import { MatrixTableView } from "./MatrixTableView";
 import { PasscodeModal } from "./PasscodeModal";
 
 const PASSCODE_STORAGE_KEY = "hanatour_admin_passcode";
+const PACKAGES_CACHE_KEY = "pkg_compare_packages_cache_v1";
+const PACKAGES_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function readCachedPackages(): PackagesApiResponse | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(PACKAGES_CACHE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as Partial<PackagesApiResponse> | null;
+    if (
+      !parsed ||
+      parsed.source !== "supabase" ||
+      typeof parsed.fetchedAt !== "string" ||
+      !Array.isArray(parsed.dailyPackages) ||
+      !Array.isArray(parsed.masterProducts) ||
+      !Array.isArray(parsed.collectLogs)
+    ) {
+      window.localStorage.removeItem(PACKAGES_CACHE_KEY);
+      return null;
+    }
+
+    const fetchedAtMs = new Date(parsed.fetchedAt).getTime();
+    if (
+      Number.isNaN(fetchedAtMs) ||
+      Date.now() - fetchedAtMs > PACKAGES_CACHE_MAX_AGE_MS
+    ) {
+      window.localStorage.removeItem(PACKAGES_CACHE_KEY);
+      return null;
+    }
+
+    return parsed as PackagesApiResponse;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedPackages(data: PackagesApiResponse): void {
+  if (typeof window === "undefined" || data.source !== "supabase") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(PACKAGES_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function readStoredPasscode(): string {
   if (typeof window === "undefined") {
@@ -128,6 +178,7 @@ export function DashboardClient() {
     setLoadError(null);
     try {
       const json = await fetchPackages();
+      writeCachedPackages(json);
       setPayload(json);
     } catch (error: unknown) {
       setLoadError(
@@ -144,10 +195,15 @@ export function DashboardClient() {
     let active = true;
     startTransition(() => {
       syncTargetMonths();
+      const cached = readCachedPackages();
+      if (cached) {
+        setPayload(cached);
+      }
     });
     fetchPackages()
       .then((json) => {
         if (active) {
+          writeCachedPackages(json);
           setPayload(json);
           setLoadError(null);
         }
