@@ -420,7 +420,7 @@ export function DashboardClient() {
                 {DEFAULT_SEARCH_CONDITIONS.cityNm} ({DEFAULT_SEARCH_CONDITIONS.cityCd})
               </span>
               <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
-                중화항공 ({DEFAULT_SEARCH_CONDITIONS.depAirCds})
+                중화항공 (CI161/CI162)
               </span>
             </div>
             <h1 className="mt-2.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
