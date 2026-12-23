@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  type CompetitorCode,
   PRODUCT_PAIRS,
   type TargetMonthMeta,
   TIER_ORDER,
@@ -19,11 +20,13 @@ import type { EnrichedDailyPackage } from "@/lib/utils/filters";
 import {
   formatPrice,
   formatShortMonthDay,
+  getCompetitorMeta,
   getWeekdayIndex,
   getWeekdayLabel,
 } from "@/lib/utils/format";
 
 interface MatrixTableViewProps {
+  activeCompetitor: CompetitorCode;
   targetMonths: readonly TargetMonthMeta[];
   activeMonth: TargetMonth;
   selectedTiersFilter: TierCode[];
@@ -35,6 +38,7 @@ interface MatrixTableViewProps {
 }
 
 export function MatrixTableView({
+  activeCompetitor,
   targetMonths,
   activeMonth,
   selectedTiersFilter,
@@ -44,6 +48,7 @@ export function MatrixTableView({
   onSelectCell,
   onResetFilters,
 }: MatrixTableViewProps) {
+  const competitorMeta = getCompetitorMeta(activeCompetitor);
   const [scope, setScope] = useState<"month" | "all">("month");
 
   const activeMonthMeta =
@@ -62,7 +67,7 @@ export function MatrixTableView({
   }, [packages, scope, activeMonthMeta]);
 
   const { dateColumns, tierRows, comparisonMap } = useMemo(() => {
-    const map = buildComparisonIndex(scopedPackages);
+    const map = buildComparisonIndex(scopedPackages, activeCompetitor);
     const dateSet = new Set<string>();
     const activeTierSet =
       selectedTiersFilter.length > 0 ? new Set(selectedTiersFilter) : null;
@@ -100,7 +105,7 @@ export function MatrixTableView({
       tierRows: rows,
       comparisonMap: map,
     };
-  }, [scopedPackages, selectedTiersFilter]);
+  }, [scopedPackages, selectedTiersFilter, activeCompetitor]);
 
   return (
     <div className="mt-3.5">
@@ -182,7 +187,7 @@ export function MatrixTableView({
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
                 <th className="sticky left-0 z-20 min-w-[215px] border-r border-slate-200 bg-slate-50 px-3.5 py-2.5 font-semibold text-slate-700 sm:min-w-[245px]">
-                  상품 등급 (하나 ↔ 모두 비교)
+                  상품 등급 ({competitorMeta.shortName} ↔ 모두 비교)
                 </th>
                 {dateColumns.map((dateStr) => {
                   const weekdayIdx = getWeekdayIndex(dateStr);
@@ -220,18 +225,21 @@ export function MatrixTableView({
                         {tier}
                       </span>
                       <span className="font-mono text-[11px] font-semibold text-slate-600">
-                        모두 {stats.modeCheaperCount} · 하나{" "}
-                        {stats.hanaCheaperCount}
+                        모두 {stats.modeCheaperCount} · {competitorMeta.shortName}{" "}
+                        {stats.competitorCheaperCount}
                       </span>
                     </div>
 
                     <div className="mt-2 space-y-0.5 text-[11px]">
                       <div className="flex items-center justify-between">
-                        <span className="font-medium text-violet-700">
-                          하나 ({pair.hanatourMasterCode})
+                        <span
+                          className={`font-medium ${competitorMeta.textClass}`}
+                        >
+                          {competitorMeta.shortName} (
+                          {competitorMeta.getDisplayCode(pair)})
                         </span>
                         <span className="font-mono font-bold text-slate-800">
-                          {formatPrice(stats.hanaMinPrice)}
+                          {formatPrice(stats.competitorMinPrice)}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
@@ -264,10 +272,10 @@ export function MatrixTableView({
                     const cellStyle =
                       comp.winner === "modetour"
                         ? "border-emerald-300 bg-emerald-50/45 hover:border-emerald-500"
-                        : comp.winner === "hanatour"
-                          ? "border-violet-300 bg-violet-50/45 hover:border-violet-500"
+                        : comp.winner === "competitor"
+                          ? competitorMeta.cellClass
                           : comp.winner === "equal"
-                            ? "border-amber-300 bg-amber-50/65 hover:border-amber-500"
+                            ? "border-slate-300 bg-slate-100/70 hover:border-slate-400"
                             : "border-slate-200 bg-slate-50/60 hover:border-blue-400";
 
                     return (
@@ -281,17 +289,19 @@ export function MatrixTableView({
                           className={`flex w-full flex-col gap-1 rounded-lg border px-2 py-1.5 text-left transition ${cellStyle}`}
                         >
                           <div className="flex items-center justify-between gap-1 text-[11px]">
-                            <span className="font-semibold text-violet-700">
-                              하나
+                            <span
+                              className={`font-semibold ${competitorMeta.textClass}`}
+                            >
+                              {competitorMeta.shortName}
                             </span>
                             <span
                               className={`font-mono font-bold ${
-                                comp.winner === "hanatour"
-                                  ? "text-violet-700"
+                                comp.winner === "competitor"
+                                  ? competitorMeta.textClass
                                   : "text-slate-800"
                               }`}
                             >
-                              {formatPrice(comp.hanaMinPrice)}
+                              {formatPrice(comp.competitorMinPrice)}
                             </span>
                           </div>
 

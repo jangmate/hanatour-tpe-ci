@@ -1,4 +1,6 @@
 import {
+  type CompetitorCode,
+  type ProductPairConfig,
   type ProviderCode,
   type TierCode,
   TRACKED_MASTER_ALIASES,
@@ -165,11 +167,83 @@ export function getShortMasterTitle(title: string): string {
 }
 
 export function getProviderByMasterCode(masterCode: string): ProviderCode {
-  return masterCode.startsWith("MODE-") ? "modetour" : "hanatour";
+  if (masterCode.startsWith("MODE-")) {
+    return "modetour";
+  }
+  if (masterCode.startsWith("YB-")) {
+    return "ybtour";
+  }
+  return "hanatour";
 }
 
 export function getProviderLabel(provider: ProviderCode): string {
-  return provider === "modetour" ? "모두투어(우리)" : "하나투어";
+  switch (provider) {
+    case "modetour":
+      return "모두투어(우리)";
+    case "ybtour":
+      return "노랑풍선";
+    case "hanatour":
+      return "하나투어";
+  }
+}
+
+export interface CompetitorUiMeta {
+  code: CompetitorCode;
+  name: string;
+  shortName: string;
+  textClass: string;
+  dotClass: string;
+  badgeClass: string;
+  pillBgClass: string;
+  cellClass: string;
+  drawerRowClass: string;
+  filterActiveClass: string;
+  tabActiveClass: string;
+  linkLabel: string;
+  getDisplayCode: (pair: ProductPairConfig) => string;
+}
+
+const COMPETITOR_META_MAP: Readonly<Record<CompetitorCode, CompetitorUiMeta>> =
+  {
+    hanatour: {
+      code: "hanatour",
+      name: "하나투어",
+      shortName: "하나",
+      textClass: "text-violet-700",
+      dotClass: "bg-violet-500",
+      badgeClass:
+        "bg-violet-600 text-white ring-1 ring-inset ring-violet-700/20",
+      pillBgClass: "bg-violet-600 text-white",
+      cellClass: "border-violet-300 bg-violet-50/45 hover:border-violet-500",
+      drawerRowClass: "border-violet-300 bg-violet-50/50",
+      filterActiveClass: "border-violet-600 bg-violet-50 text-violet-700",
+      tabActiveClass:
+        "border-violet-600 bg-violet-50 text-violet-800 shadow-sm",
+      linkLabel: "하나투어 상품 보기 ↗",
+      getDisplayCode: (pair) => pair.hanatourMasterCode,
+    },
+    ybtour: {
+      code: "ybtour",
+      name: "노랑풍선",
+      shortName: "노랑",
+      textClass: "text-amber-700",
+      dotClass: "bg-amber-400",
+      badgeClass:
+        "bg-amber-400 text-amber-950 ring-1 ring-inset ring-amber-600/25",
+      pillBgClass: "bg-amber-400 text-amber-950",
+      cellClass: "border-amber-300 bg-amber-50/50 hover:border-amber-500",
+      drawerRowClass: "border-amber-300 bg-amber-50/55",
+      filterActiveClass: "border-amber-500 bg-amber-50 text-amber-800",
+      tabActiveClass: "border-amber-500 bg-amber-50 text-amber-900 shadow-sm",
+      linkLabel: "노랑풍선 상품 보기 ↗",
+      getDisplayCode: (pair) => pair.ybtourGoodsCd,
+    },
+  };
+
+export function getCompetitorMeta(
+  competitor: CompetitorCode,
+): CompetitorUiMeta {
+  return COMPETITOR_META_MAP[competitor];
 }
 
 export function getTierByMasterCode(masterCode: string): TierCode | null {

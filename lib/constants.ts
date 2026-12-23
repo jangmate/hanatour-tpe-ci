@@ -97,7 +97,13 @@ export const COLLECT_SAFETY_CONFIG = {
 } as const;
 
 export type TierCode = "S" | "M" | "CA";
-export type ProviderCode = "hanatour" | "modetour";
+export type CompetitorCode = "hanatour" | "ybtour";
+export type ProviderCode = "modetour" | CompetitorCode;
+
+export const COMPETITOR_ORDER: readonly CompetitorCode[] = [
+  "hanatour",
+  "ybtour",
+] as const;
 
 export const TIER_ORDER: readonly TierCode[] = ["S", "M", "CA"] as const;
 
@@ -112,6 +118,12 @@ export interface ProductPairConfig {
   modetourRating: number;
   modetourSno: string;
   modetourAno: string;
+  ybtourMasterCode: string;
+  ybtourGoodsCd: string;
+  ybtourDspSid: string;
+  ybtourDefaultTitle: string;
+  ybtourDuration: string;
+  ybtourRating: number;
 }
 
 export const PRODUCT_PAIRS: readonly ProductPairConfig[] = [
@@ -127,6 +139,12 @@ export const PRODUCT_PAIRS: readonly ProductPairConfig[] = [
     modetourRating: 4.7,
     modetourSno: "M7047077",
     modetourAno: "81202",
+    ybtourMasterCode: "YB-CIP1107",
+    ybtourGoodsCd: "CIP1107",
+    ybtourDspSid: "AADC003",
+    ybtourDefaultTitle: "대만 3/4/5일 #핵심관광 #베스트셀러",
+    ybtourDuration: "3박4일",
+    ybtourRating: 4.0,
   },
   {
     tier: "M",
@@ -140,6 +158,12 @@ export const PRODUCT_PAIRS: readonly ProductPairConfig[] = [
     modetourRating: 4.7,
     modetourSno: "M7047077",
     modetourAno: "81202",
+    ybtourMasterCode: "YB-CIP1287",
+    ybtourGoodsCd: "CIP1287",
+    ybtourDspSid: "AADC003",
+    ybtourDefaultTitle: "[옐로팡딜/노쇼핑] 대만/단수이 3/4/5일 #핵심관광",
+    ybtourDuration: "3박4일",
+    ybtourRating: 5.0,
   },
   {
     tier: "CA",
@@ -153,6 +177,13 @@ export const PRODUCT_PAIRS: readonly ProductPairConfig[] = [
     modetourRating: 4.7,
     modetourSno: "M7047077",
     modetourAno: "81202",
+    ybtourMasterCode: "YB-CIP1143",
+    ybtourGoodsCd: "CIP1143",
+    ybtourDspSid: "AADC003",
+    ybtourDefaultTitle:
+      "대만/단수이 4/5일 #TOP PICK #미슐랭 #지우펀야경 #노팁노옵션노쇼핑",
+    ybtourDuration: "3박4일",
+    ybtourRating: 4.4,
   },
 ] as const;
 
@@ -164,14 +195,20 @@ export const MODETOUR_MASTER_CODES: readonly string[] = PRODUCT_PAIRS.map(
   (p) => p.modetourMasterCode,
 );
 
+export const YBTOUR_MASTER_CODES: readonly string[] = PRODUCT_PAIRS.map(
+  (p) => p.ybtourMasterCode,
+);
+
 export const TRACKED_MASTER_CODES: readonly string[] = [
   ...HANATOUR_MASTER_CODES,
   ...MODETOUR_MASTER_CODES,
+  ...YBTOUR_MASTER_CODES,
 ];
 
 export const TRACKED_MASTER_ALIASES: Readonly<Record<string, TierCode>> =
   PRODUCT_PAIRS.reduce<Record<string, TierCode>>((acc, pair) => {
     acc[pair.hanatourMasterCode] = pair.tier;
     acc[pair.modetourMasterCode] = pair.tier;
+    acc[pair.ybtourMasterCode] = pair.tier;
     return acc;
   }, {});

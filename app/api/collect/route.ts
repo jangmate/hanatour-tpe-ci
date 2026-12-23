@@ -114,7 +114,9 @@ export async function POST(request: Request): Promise<NextResponse> {
   const rawProvider =
     typeof body.provider === "string" ? body.provider.trim() : "all";
   const provider: CollectProviderOption =
-    rawProvider === "hanatour" || rawProvider === "modetour"
+    rawProvider === "hanatour" ||
+    rawProvider === "modetour" ||
+    rawProvider === "ybtour"
       ? rawProvider
       : "all";
   const force = body.force === true;

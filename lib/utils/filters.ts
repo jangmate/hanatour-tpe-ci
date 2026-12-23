@@ -1,4 +1,4 @@
-import type { ProviderCode, TierCode } from "../constants";
+import type { CompetitorCode, ProviderCode, TierCode } from "../constants";
 import type { DailyPackage, MasterProduct } from "../types";
 import { buildComparisonIndex, buildComparisonKey } from "./comparison";
 import {
@@ -12,7 +12,7 @@ import {
 
 export type DashboardViewMode = "calendar" | "matrix";
 
-export type CheaperSideFilter = "all" | "modetour" | "hanatour";
+export type CheaperSideFilter = "all" | "modetour" | "competitor";
 
 export interface DashboardFilters {
   bookableOnly: boolean;
@@ -66,11 +66,15 @@ export function enrichPackages(
 export function filterPackages(
   packages: EnrichedDailyPackage[],
   filters: DashboardFilters,
+  competitor: CompetitorCode,
 ): EnrichedDailyPackage[] {
   const tierSet =
     filters.selectedTiers.length > 0 ? new Set(filters.selectedTiers) : null;
 
   const baseFiltered = packages.filter((pkg) => {
+    if (pkg.provider !== "modetour" && pkg.provider !== competitor) {
+      return false;
+    }
     if (filters.bookableOnly && !isBookableStatus(pkg.booking_status)) {
       return false;
     }
@@ -87,7 +91,7 @@ export function filterPackages(
     return baseFiltered;
   }
 
-  const comparisonMap = buildComparisonIndex(baseFiltered);
+  const comparisonMap = buildComparisonIndex(baseFiltered, competitor);
   return baseFiltered.filter((pkg) => {
     if (!pkg.tier) return false;
     const comp = comparisonMap.get(

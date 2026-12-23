@@ -19,7 +19,7 @@ function printUsage(): void {
     .map((m) => m.code)
     .join(", ");
   console.log(`
-하나투어 vs 모두투어 패키지 안전 분할 수집 CLI
+하나투어 · 노랑풍선 vs 모두투어 패키지 안전 분할 수집 CLI
 
 사용법:
   npx tsx scripts/collect.ts --month=YYYYMM [옵션]
@@ -28,17 +28,18 @@ function printUsage(): void {
   --month=YYYYMM                수집할 단일 월 (${validMonths})
 
 선택 옵션:
-  --provider=all|hanatour|modetour  수집 대상 여행사 (기본: all)
-  --master=CODE                     특정 대표상품 1개만 수집 (예: MAT1011, MODE-108464577)
-  --force                           TTL(기본 30분) 중복 방지 무시하고 강제 갱신
-  --mode=mock|live                  어댑터 모드 지정 (기본: 환경변수 HANATOUR_ADAPTER_MODE 또는 mock)
-  --dry-run                         DB 쓰기 및 안전 대기(Jitter) 없이 실행 시뮬레이션
-  --help, -h                        도움말 출력
+  --provider=all|hanatour|modetour|ybtour  수집 대상 여행사 (기본: all)
+  --master=CODE                            특정 대표상품 1개만 수집 (예: MAT1011, MODE-108464577, YB-CIP1107)
+  --force                                  TTL(기본 30분) 중복 방지 무시하고 강제 갱신
+  --mode=mock|live                         어댑터 모드 지정 (기본: 환경변수 HANATOUR_ADAPTER_MODE 또는 mock)
+  --dry-run                                DB 쓰기 및 안전 대기(Jitter) 없이 실행 시뮬레이션
+  --help, -h                               도움말 출력
 
 예시:
   npx tsx scripts/collect.ts --month=202701
+  npx tsx scripts/collect.ts --month=202701 --provider=ybtour --mode=live --dry-run
   npx tsx scripts/collect.ts --month=202701 --provider=modetour --force
-  npx tsx scripts/collect.ts --month=202702 --master=MAT1011 --force
+  npx tsx scripts/collect.ts --month=202702 --master=YB-CIP1107 --force
 `);
 }
 
@@ -83,11 +84,16 @@ function parseArgs(argv: string[]): ParsedArgs {
       i += 1;
     } else if (arg.startsWith("--provider=")) {
       const p = arg.slice("--provider=".length).trim().toLowerCase();
-      if (p === "all" || p === "hanatour" || p === "modetour") {
+      if (
+        p === "all" ||
+        p === "hanatour" ||
+        p === "modetour" ||
+        p === "ybtour"
+      ) {
         parsed.provider = p;
       } else {
         throw new Error(
-          `지원하지 않는 --provider 값입니다: ${p} (all, hanatour, modetour)`,
+          `지원하지 않는 --provider 값입니다: ${p} (all, hanatour, modetour, ybtour)`,
         );
       }
     } else if (arg.startsWith("--mode=")) {

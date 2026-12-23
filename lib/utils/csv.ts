@@ -1,6 +1,11 @@
+import type { CompetitorCode } from "../constants";
 import { buildComparisonIndex, buildComparisonKey } from "./comparison";
 import type { EnrichedDailyPackage } from "./filters";
-import { getMasterAlias, getProviderLabel } from "./format";
+import {
+  getCompetitorMeta,
+  getMasterAlias,
+  getProviderLabel,
+} from "./format";
 
 export function escapeCsvCell(
   value: string | number | null | undefined,
@@ -15,45 +20,53 @@ export function escapeCsvCell(
   return str;
 }
 
-const CSV_HEADERS = [
-  "출발일",
-  "요일",
-  "구분",
-  "여행사",
-  "상품가(원)",
-  "상대사최저가(원)",
-  "차액(모두-하나)",
-  "저렴한곳",
-  "예약상태",
-  "대표상품코드",
-  "대표상품명",
-  "세부상품코드",
-  "일정",
-  "항공편",
-  "상품URL",
-  "갱신시각",
-];
+export function buildPackagesCsv(
+  rows: EnrichedDailyPackage[],
+  competitor: CompetitorCode,
+): string {
+  const meta = getCompetitorMeta(competitor);
+  const headers = [
+    "출발일",
+    "요일",
+    "구분",
+    "여행사",
+    "상품가(원)",
+    "상대사최저가(원)",
+    `차액(모두-${meta.shortName})`,
+    "저렴한곳",
+    "예약상태",
+    "대표상품코드",
+    "대표상품명",
+    "세부상품코드",
+    "일정",
+    "항공편",
+    "상품URL",
+    "갱신시각",
+  ];
 
-export function buildPackagesCsv(rows: EnrichedDailyPackage[]): string {
-  const lines: string[] = [CSV_HEADERS.map(escapeCsvCell).join(",")];
-  const compMap = buildComparisonIndex(rows);
+  const lines: string[] = [headers.map(escapeCsvCell).join(",")];
+  const compMap = buildComparisonIndex(rows, competitor);
 
   for (const row of rows) {
+    if (row.provider !== "modetour" && row.provider !== competitor) {
+      continue;
+    }
+
     const comp = row.tier
       ? compMap.get(buildComparisonKey(row.departure_date, row.tier))
       : undefined;
 
     const counterpartPrice =
       row.provider === "modetour"
-        ? (comp?.hanaMinPrice ?? "")
+        ? (comp?.competitorMinPrice ?? "")
         : (comp?.modeMinPrice ?? "");
 
     const diffValue = comp?.diff ?? "";
     const winnerLabel =
       comp?.winner === "modetour"
         ? "모두투어(우리)"
-        : comp?.winner === "hanatour"
-          ? "하나투어"
+        : comp?.winner === "competitor"
+          ? meta.name
           : comp?.winner === "equal"
             ? "동일가"
             : "";
@@ -87,15 +100,16 @@ export function buildPackagesCsv(rows: EnrichedDailyPackage[]): string {
 
 export function downloadPackagesCsv(
   rows: EnrichedDailyPackage[],
+  competitor: CompetitorCode,
   filename?: string,
 ): void {
-  const csvContent = buildPackagesCsv(rows);
+  const csvContent = buildPackagesCsv(rows, competitor);
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
 
   const dateStamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const resolvedName =
-    filename ?? `hanatour-vs-modetour-tpe-ci-${dateStamp}.csv`;
+    filename ?? `modetour-vs-${competitor}-tpe-ci-${dateStamp}.csv`;
 
   const anchor = document.createElement("a");
   anchor.href = url;

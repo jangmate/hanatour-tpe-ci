@@ -1,14 +1,20 @@
 "use client";
 
-import { PRODUCT_PAIRS, type TierCode } from "@/lib/constants";
+import {
+  type CompetitorCode,
+  PRODUCT_PAIRS,
+  type TierCode,
+} from "@/lib/constants";
 import {
   type CheaperSideFilter,
   countActiveFilters,
   type DashboardFilters,
   type DashboardViewMode,
 } from "@/lib/utils/filters";
+import { getCompetitorMeta } from "@/lib/utils/format";
 
 interface FilterBarProps {
+  activeCompetitor: CompetitorCode;
   viewMode: DashboardViewMode;
   activeTier: TierCode;
   filters: DashboardFilters;
@@ -18,16 +24,8 @@ interface FilterBarProps {
   onResetFilters: () => void;
 }
 
-const CHEAPER_SIDE_OPTIONS: ReadonlyArray<{
-  value: CheaperSideFilter;
-  label: string;
-}> = [
-  { value: "all", label: "전체" },
-  { value: "modetour", label: "모두" },
-  { value: "hanatour", label: "하나" },
-];
-
 export function FilterBar({
+  activeCompetitor,
   viewMode,
   activeTier,
   filters,
@@ -36,6 +34,15 @@ export function FilterBar({
   onChangeFilters,
   onResetFilters,
 }: FilterBarProps) {
+  const competitorMeta = getCompetitorMeta(activeCompetitor);
+  const cheaperSideOptions: ReadonlyArray<{
+    value: CheaperSideFilter;
+    label: string;
+  }> = [
+    { value: "all", label: "전체" },
+    { value: "modetour", label: "모두" },
+    { value: "competitor", label: competitorMeta.shortName },
+  ];
   const activeCount = countActiveFilters(filters);
   const activePair = PRODUCT_PAIRS.find((p) => p.tier === activeTier);
 
@@ -140,7 +147,7 @@ export function FilterBar({
                     key={pair.tier}
                     type="button"
                     onClick={() => onSelectTier(pair.tier)}
-                    title={`하나 ${pair.hanatourMasterCode} ↔ 모두 ${pair.modetourProductCode2}`}
+                    title={`${competitorMeta.shortName} ${competitorMeta.getDisplayCode(pair)} ↔ 모두 ${pair.modetourProductCode2}`}
                     className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
                       active
                         ? "border-slate-900 bg-slate-900 text-white"
@@ -155,9 +162,9 @@ export function FilterBar({
 
             {activePair && (
               <p className="text-[11px] font-medium text-slate-500">
-                하나투어{" "}
-                <code className="font-mono text-violet-700">
-                  {activePair.hanatourMasterCode}
+                {competitorMeta.name}{" "}
+                <code className={`font-mono ${competitorMeta.textClass}`}>
+                  {competitorMeta.getDisplayCode(activePair)}
                 </code>{" "}
                 ↔ 모두투어{" "}
                 <code className="font-mono text-emerald-700">
@@ -192,7 +199,7 @@ export function FilterBar({
                     key={pair.tier}
                     type="button"
                     onClick={() => toggleTier(pair.tier)}
-                    title={`하나 ${pair.hanatourMasterCode} ↔ 모두 ${pair.modetourProductCode2}`}
+                    title={`${competitorMeta.shortName} ${competitorMeta.getDisplayCode(pair)} ↔ 모두 ${pair.modetourProductCode2}`}
                     className={`rounded-lg border px-3.5 py-1.5 text-xs font-bold transition ${
                       selected
                         ? "border-blue-600 bg-blue-50 text-blue-700"
@@ -212,7 +219,7 @@ export function FilterBar({
             가격 우위
           </span>
           <div className="flex flex-wrap gap-1.5">
-            {CHEAPER_SIDE_OPTIONS.map((opt) => {
+            {cheaperSideOptions.map((opt) => {
               const active = filters.cheaperSide === opt.value;
               return (
                 <button
@@ -225,8 +232,8 @@ export function FilterBar({
                     active
                       ? opt.value === "modetour"
                         ? "border-emerald-600 bg-emerald-50 text-emerald-700"
-                        : opt.value === "hanatour"
-                          ? "border-violet-600 bg-violet-50 text-violet-700"
+                        : opt.value === "competitor"
+                          ? competitorMeta.filterActiveClass
                           : "border-slate-900 bg-slate-900 text-white"
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   }`}

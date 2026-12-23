@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { TIER_ORDER, type TierCode } from "@/lib/constants";
+import {
+  type CompetitorCode,
+  TIER_ORDER,
+  type TierCode,
+} from "@/lib/constants";
 import {
   buildComparisonIndex,
   buildComparisonKey,
@@ -12,11 +16,13 @@ import {
   formatKoreanDate,
   formatPrice,
   getBookingStatusBadgeStyle,
+  getCompetitorMeta,
   getMasterAlias,
   getProviderLabel,
 } from "@/lib/utils/format";
 
 interface DayDetailDrawerProps {
+  activeCompetitor: CompetitorCode;
   selectedDate: string | null;
   highlightTier: TierCode | null;
   items: EnrichedDailyPackage[];
@@ -24,11 +30,13 @@ interface DayDetailDrawerProps {
 }
 
 export function DayDetailDrawer({
+  activeCompetitor,
   selectedDate,
   highlightTier,
   items,
   onClose,
 }: DayDetailDrawerProps) {
+  const competitorMeta = getCompetitorMeta(activeCompetitor);
   useEffect(() => {
     if (!selectedDate) {
       return;
@@ -44,12 +52,12 @@ export function DayDetailDrawer({
 
   const tierComparisons = useMemo(() => {
     if (!selectedDate) return [];
-    const compMap = buildComparisonIndex(items);
+    const compMap = buildComparisonIndex(items, activeCompetitor);
     return TIER_ORDER.map((tier) => ({
       tier,
       comp: compMap.get(buildComparisonKey(selectedDate, tier)) ?? null,
     })).filter((entry) => entry.comp !== null);
-  }, [items, selectedDate]);
+  }, [items, selectedDate, activeCompetitor]);
 
   if (!selectedDate) {
     return null;
@@ -73,7 +81,7 @@ export function DayDetailDrawer({
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">
-              하나투어 vs 모두투어 당일 비교
+              {competitorMeta.name} vs 모두투어 당일 비교
             </p>
             <h3 className="mt-1 text-lg font-bold text-slate-900">
               {formatKoreanDate(selectedDate)}
@@ -113,8 +121,8 @@ export function DayDetailDrawer({
                       className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
                         isHighlighted
                           ? "border-blue-500 bg-white ring-1 ring-blue-500/30"
-                          : comp.winner === "hanatour"
-                            ? "border-violet-300 bg-violet-50/50"
+                          : comp.winner === "competitor"
+                            ? competitorMeta.drawerRowClass
                             : "border-slate-200 bg-white"
                       }`}
                     >
@@ -123,9 +131,11 @@ export function DayDetailDrawer({
                           {tier}
                         </span>
                         <span className="text-slate-600">
-                          하나{" "}
-                          <strong className="font-mono text-violet-700">
-                            {formatPrice(comp.hanaMinPrice)}
+                          {competitorMeta.shortName}{" "}
+                          <strong
+                            className={`font-mono ${competitorMeta.textClass}`}
+                          >
+                            {formatPrice(comp.competitorMinPrice)}
                           </strong>
                         </span>
                         <span className="text-slate-300">|</span>
@@ -187,7 +197,7 @@ export function DayDetailDrawer({
                             className={`rounded px-2 py-0.5 text-[11px] font-bold ${
                               isMode
                                 ? "bg-emerald-600 text-white"
-                                : "bg-violet-600 text-white"
+                                : competitorMeta.pillBgClass
                             }`}
                           >
                             {getProviderLabel(item.provider)}
@@ -254,7 +264,7 @@ export function DayDetailDrawer({
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-blue-500 hover:text-blue-700"
                         >
-                          {isMode ? "모두투어 상품 보기 ↗" : "하나투어 상품 보기 ↗"}
+                          {isMode ? "모두투어 상품 보기 ↗" : competitorMeta.linkLabel}
                         </a>
                       </div>
                     )}

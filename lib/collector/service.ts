@@ -1,6 +1,7 @@
 import {
   HANATOUR_MASTER_CODES,
   MODETOUR_MASTER_CODES,
+  YBTOUR_MASTER_CODES,
   parseTargetMonthMeta,
   type ProviderCode,
   type TargetMonthMeta,
@@ -18,6 +19,7 @@ import {
   resolveAdapterMode,
 } from "./hanatourAdapter";
 import { LiveModetourAdapter } from "./modetourAdapter";
+import { LiveYbtourAdapter } from "./ybtourAdapter";
 import {
   getConfiguredTtlMinutes,
   isCircuitBreakerError,
@@ -123,6 +125,9 @@ function buildAdaptersForRun(
     if (requestedMaster.startsWith("MODE-")) {
       return [{ provider: "modetour", adapter: new LiveModetourAdapter() }];
     }
+    if (requestedMaster.startsWith("YB-")) {
+      return [{ provider: "ybtour", adapter: new LiveYbtourAdapter() }];
+    }
     return [{ provider: "hanatour", adapter: createHanatourAdapter("live") }];
   }
 
@@ -137,6 +142,12 @@ function buildAdaptersForRun(
     list.push({
       provider: "modetour",
       adapter: new LiveModetourAdapter(),
+    });
+  }
+  if (provider === "all" || provider === "ybtour") {
+    list.push({
+      provider: "ybtour",
+      adapter: new LiveYbtourAdapter(),
     });
   }
   return list;
@@ -187,6 +198,9 @@ export async function runSafeCollect(
             : []),
           ...(provider === "all" || provider === "modetour"
             ? MODETOUR_MASTER_CODES
+            : []),
+          ...(provider === "all" || provider === "ybtour"
+            ? YBTOUR_MASTER_CODES
             : []),
         ];
 
@@ -299,7 +313,9 @@ export async function runSafeCollect(
         const providerCodes =
           entry.provider === "modetour"
             ? MODETOUR_MASTER_CODES
-            : HANATOUR_MASTER_CODES;
+            : entry.provider === "ybtour"
+              ? YBTOUR_MASTER_CODES
+              : HANATOUR_MASTER_CODES;
         const providerAllFresh = providerCodes.every(
           (code) => masterTtlMap.get(code)?.withinTtl === true,
         );

@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "하나투어 중화항공 패키지 일자별 비교",
+  title: "대만 타이베이 중화항공 패키지 가격 비교",
   description:
-    "대만 타이베이 중화항공 패키지 대표상품 및 일자별 판매상품 가격·예약상태 비교 대시보드",
+    "모두투어 vs 하나투어 · 노랑풍선 대만 타이베이 중화항공(CI) 패키지 일자별 상품가·예약상태 비교 대시보드",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

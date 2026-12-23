@@ -1,25 +1,30 @@
-import type { TierCode } from "../constants";
+import type { CompetitorCode, TierCode } from "../constants";
 import type { EnrichedDailyPackage } from "./filters";
-import { formatFlooredDiffWon, isClosedStatus } from "./format";
+import {
+  formatFlooredDiffWon,
+  getCompetitorMeta,
+  isClosedStatus,
+} from "./format";
 
 export type ComparisonWinner =
   | "modetour"
-  | "hanatour"
+  | "competitor"
   | "equal"
   | "modetour-only"
-  | "hanatour-only"
+  | "competitor-only"
   | "none";
 
 export interface DateTierComparison {
   dateStr: string;
   tier: TierCode;
-  hanaMinPrice: number | null;
-  hanaBestStatus: string | null;
-  hanaItems: EnrichedDailyPackage[];
+  competitor: CompetitorCode;
+  competitorMinPrice: number | null;
+  competitorBestStatus: string | null;
+  competitorItems: EnrichedDailyPackage[];
   modeMinPrice: number | null;
   modeBestStatus: string | null;
   modeItems: EnrichedDailyPackage[];
-  /** modeMinPrice - hanaMinPrice (음수면 모두투어가 저렴, 양수면 하나투어가 저렴) */
+  /** modeMinPrice - competitorMinPrice (음수면 모두투어가 저렴, 양수면 경쟁사가 저렴) */
   diff: number | null;
   absDiff: number | null;
   winner: ComparisonWinner;
@@ -28,34 +33,34 @@ export interface DateTierComparison {
 export interface ComparisonSummaryStats {
   bothCount: number;
   modeCheaperCount: number;
-  hanaCheaperCount: number;
+  competitorCheaperCount: number;
   equalCount: number;
   avgModeSave: number | null;
-  avgHanaSave: number | null;
-  hanaMinPrice: number | null;
+  avgCompetitorSave: number | null;
+  competitorMinPrice: number | null;
   modeMinPrice: number | null;
 }
 
 export function comparePricePair(
-  hanaMinPrice: number | null,
+  competitorMinPrice: number | null,
   modeMinPrice: number | null,
 ): {
   diff: number | null;
   absDiff: number | null;
   winner: ComparisonWinner;
 } {
-  if (hanaMinPrice !== null && modeMinPrice !== null) {
-    const diff = modeMinPrice - hanaMinPrice;
+  if (competitorMinPrice !== null && modeMinPrice !== null) {
+    const diff = modeMinPrice - competitorMinPrice;
     const absDiff = Math.abs(diff);
     const winner: ComparisonWinner =
-      diff < 0 ? "modetour" : diff > 0 ? "hanatour" : "equal";
+      diff < 0 ? "modetour" : diff > 0 ? "competitor" : "equal";
     return { diff, absDiff, winner };
   }
   if (modeMinPrice !== null) {
     return { diff: null, absDiff: null, winner: "modetour-only" };
   }
-  if (hanaMinPrice !== null) {
-    return { diff: null, absDiff: null, winner: "hanatour-only" };
+  if (competitorMinPrice !== null) {
+    return { diff: null, absDiff: null, winner: "competitor-only" };
   }
   return { diff: null, absDiff: null, winner: "none" };
 }
@@ -66,13 +71,14 @@ export function buildComparisonKey(dateStr: string, tier: TierCode): string {
 
 export function buildComparisonIndex(
   packages: EnrichedDailyPackage[],
+  competitor: CompetitorCode,
 ): Map<string, DateTierComparison> {
   const bucketMap = new Map<
     string,
     {
       dateStr: string;
       tier: TierCode;
-      hanaItems: EnrichedDailyPackage[];
+      competitorItems: EnrichedDailyPackage[];
       modeItems: EnrichedDailyPackage[];
     }
   >();
@@ -81,13 +87,16 @@ export function buildComparisonIndex(
     if (!pkg.tier) {
       continue;
     }
+    if (pkg.provider !== "modetour" && pkg.provider !== competitor) {
+      continue;
+    }
     const key = buildComparisonKey(pkg.departure_date, pkg.tier);
     let bucket = bucketMap.get(key);
     if (!bucket) {
       bucket = {
         dateStr: pkg.departure_date,
         tier: pkg.tier,
-        hanaItems: [],
+        competitorItems: [],
         modeItems: [],
       };
       bucketMap.set(key, bucket);
@@ -96,38 +105,46 @@ export function buildComparisonIndex(
     if (pkg.provider === "modetour") {
       bucket.modeItems.push(pkg);
     } else {
-      bucket.hanaItems.push(pkg);
+      bucket.competitorItems.push(pkg);
     }
   }
 
   const result = new Map<string, DateTierComparison>();
 
   for (const [key, bucket] of bucketMap.entries()) {
-    const openHana = bucket.hanaItems
+    const openCompetitor = bucket.competitorItems
       .filter((item) => !isClosedStatus(item.booking_status))
       .sort((a, b) => a.price - b.price);
     const openMode = bucket.modeItems
       .filter((item) => !isClosedStatus(item.booking_status))
       .sort((a, b) => a.price - b.price);
 
-    const hanaSorted = [...bucket.hanaItems].sort((a, b) => a.price - b.price);
+    const competitorSorted = [...bucket.competitorItems].sort(
+      (a, b) => a.price - b.price,
+    );
     const modeSorted = [...bucket.modeItems].sort((a, b) => a.price - b.price);
 
-    const hanaMinPrice = openHana.length > 0 ? openHana[0].price : null;
+    const competitorMinPrice =
+      openCompetitor.length > 0 ? openCompetitor[0].price : null;
     const modeMinPrice = openMode.length > 0 ? openMode[0].price : null;
     const { diff, absDiff, winner } = comparePricePair(
-      hanaMinPrice,
+      competitorMinPrice,
       modeMinPrice,
     );
 
     result.set(key, {
       dateStr: bucket.dateStr,
       tier: bucket.tier,
-      hanaMinPrice,
-      hanaBestStatus: openHana[0]?.booking_status ?? hanaSorted[0]?.booking_status ?? null,
-      hanaItems: hanaSorted,
+      competitor,
+      competitorMinPrice,
+      competitorBestStatus:
+        openCompetitor[0]?.booking_status ??
+        competitorSorted[0]?.booking_status ??
+        null,
+      competitorItems: competitorSorted,
       modeMinPrice,
-      modeBestStatus: openMode[0]?.booking_status ?? modeSorted[0]?.booking_status ?? null,
+      modeBestStatus:
+        openMode[0]?.booking_status ?? modeSorted[0]?.booking_status ?? null,
       modeItems: modeSorted,
       diff,
       absDiff,
@@ -143,19 +160,20 @@ export function summarizeComparisons(
 ): ComparisonSummaryStats {
   let bothCount = 0;
   let modeCheaperCount = 0;
-  let hanaCheaperCount = 0;
+  let competitorCheaperCount = 0;
   let equalCount = 0;
   let modeSaveSum = 0;
-  let hanaSaveSum = 0;
-  let hanaMinPrice: number | null = null;
+  let competitorSaveSum = 0;
+  let competitorMinPrice: number | null = null;
   let modeMinPrice: number | null = null;
 
   for (const item of comparisons) {
     if (
-      item.hanaMinPrice !== null &&
-      (hanaMinPrice === null || item.hanaMinPrice < hanaMinPrice)
+      item.competitorMinPrice !== null &&
+      (competitorMinPrice === null ||
+        item.competitorMinPrice < competitorMinPrice)
     ) {
-      hanaMinPrice = item.hanaMinPrice;
+      competitorMinPrice = item.competitorMinPrice;
     }
     if (
       item.modeMinPrice !== null &&
@@ -168,10 +186,10 @@ export function summarizeComparisons(
       bothCount += 1;
       modeCheaperCount += 1;
       modeSaveSum += item.absDiff;
-    } else if (item.winner === "hanatour" && item.absDiff !== null) {
+    } else if (item.winner === "competitor" && item.absDiff !== null) {
       bothCount += 1;
-      hanaCheaperCount += 1;
-      hanaSaveSum += item.absDiff;
+      competitorCheaperCount += 1;
+      competitorSaveSum += item.absDiff;
     } else if (item.winner === "equal") {
       bothCount += 1;
       equalCount += 1;
@@ -181,13 +199,15 @@ export function summarizeComparisons(
   return {
     bothCount,
     modeCheaperCount,
-    hanaCheaperCount,
+    competitorCheaperCount,
     equalCount,
     avgModeSave:
       modeCheaperCount > 0 ? Math.round(modeSaveSum / modeCheaperCount) : null,
-    avgHanaSave:
-      hanaCheaperCount > 0 ? Math.round(hanaSaveSum / hanaCheaperCount) : null,
-    hanaMinPrice,
+    avgCompetitorSave:
+      competitorCheaperCount > 0
+        ? Math.round(competitorSaveSum / competitorCheaperCount)
+        : null,
+    competitorMinPrice,
     modeMinPrice,
   };
 }
@@ -203,20 +223,21 @@ export function getDiffBadgeInfo(comparison: DateTierComparison): {
         className:
           "bg-emerald-600 text-white ring-1 ring-inset ring-emerald-700/20",
       };
-    case "hanatour":
+    case "competitor": {
+      const meta = getCompetitorMeta(comparison.competitor);
       return {
-        label: `하나투어 ${formatFlooredDiffWon(comparison.absDiff ?? 0)}`,
-        className:
-          "bg-violet-600 text-white ring-1 ring-inset ring-violet-700/20",
+        label: `${meta.name} ${formatFlooredDiffWon(comparison.absDiff ?? 0)}`,
+        className: meta.badgeClass,
       };
+    }
     case "equal":
       return {
         label: "동일가",
         className:
-          "bg-amber-200/90 text-amber-900 ring-1 ring-inset ring-amber-400/50",
+          "bg-slate-200 text-slate-800 ring-1 ring-inset ring-slate-300/70",
       };
     case "modetour-only":
-    case "hanatour-only":
+    case "competitor-only":
     case "none":
       return null;
   }

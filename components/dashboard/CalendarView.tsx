@@ -1,7 +1,11 @@
 "use client";
 
 import { useMemo } from "react";
-import type { TargetMonthMeta, TierCode } from "@/lib/constants";
+import type {
+  CompetitorCode,
+  TargetMonthMeta,
+  TierCode,
+} from "@/lib/constants";
 import type { TargetMonth } from "@/lib/types";
 import {
   buildComparisonIndex,
@@ -11,9 +15,10 @@ import {
   summarizeComparisons,
 } from "@/lib/utils/comparison";
 import type { EnrichedDailyPackage } from "@/lib/utils/filters";
-import { formatPrice } from "@/lib/utils/format";
+import { formatPrice, getCompetitorMeta } from "@/lib/utils/format";
 
 interface CalendarViewProps {
+  activeCompetitor: CompetitorCode;
   targetMonths: readonly TargetMonthMeta[];
   activeMonth: TargetMonth;
   activeTier: TierCode;
@@ -28,6 +33,7 @@ interface CalendarViewProps {
 const WEEKDAY_HEADERS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 export function CalendarView({
+  activeCompetitor,
   targetMonths,
   activeMonth,
   activeTier,
@@ -38,12 +44,13 @@ export function CalendarView({
   onSelectDate,
   onResetFilters,
 }: CalendarViewProps) {
+  const competitorMeta = getCompetitorMeta(activeCompetitor);
   const monthMeta =
     targetMonths.find((m) => m.code === activeMonth) ?? targetMonths[0];
 
   const comparisonMap = useMemo(
-    () => buildComparisonIndex(packages),
-    [packages],
+    () => buildComparisonIndex(packages, activeCompetitor),
+    [packages, activeCompetitor],
   );
 
   const { dayComparisons, summaryStats } = useMemo(() => {
@@ -122,25 +129,29 @@ export function CalendarView({
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-medium text-violet-700">
-            하나투어
+          <p className={`text-[11px] font-medium ${competitorMeta.textClass}`}>
+            {competitorMeta.name}
           </p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-violet-700 sm:text-base">
-            {summaryStats.hanaCheaperCount}일
+          <p
+            className={`mt-0.5 font-mono text-sm font-bold sm:text-base ${competitorMeta.textClass}`}
+          >
+            {summaryStats.competitorCheaperCount}일
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-medium text-amber-700">동일가</p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-amber-700 sm:text-base">
+          <p className="text-[11px] font-medium text-slate-600">동일가</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-slate-700 sm:text-base">
             {summaryStats.equalCount}일
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-medium text-violet-700">
-            {monthMeta.shortLabel} 하나투어 최저가
+          <p className={`text-[11px] font-medium ${competitorMeta.textClass}`}>
+            {monthMeta.shortLabel} {competitorMeta.name} 최저가
           </p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-violet-700 sm:text-base">
-            {formatPrice(summaryStats.hanaMinPrice)}
+          <p
+            className={`mt-0.5 font-mono text-sm font-bold sm:text-base ${competitorMeta.textClass}`}
+          >
+            {formatPrice(summaryStats.competitorMinPrice)}
           </p>
         </div>
         <div>
@@ -220,10 +231,10 @@ export function CalendarView({
                     ? "border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/30"
                     : comp.winner === "modetour"
                       ? "border-emerald-300 bg-emerald-50/35 hover:border-emerald-500"
-                      : comp.winner === "hanatour"
-                        ? "border-violet-300 bg-violet-50/45 hover:border-violet-500"
+                      : comp.winner === "competitor"
+                        ? competitorMeta.cellClass
                         : comp.winner === "equal"
-                          ? "border-amber-300 bg-amber-50/65 hover:border-amber-500"
+                          ? "border-slate-300 bg-slate-100/70 hover:border-slate-400"
                           : "border-slate-200 bg-white hover:border-blue-400";
 
                 return (
@@ -255,17 +266,19 @@ export function CalendarView({
                     {comp ? (
                       <div className="mt-1 space-y-1 text-[11px]">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-semibold text-violet-700">
-                            하나
+                          <span
+                            className={`font-semibold ${competitorMeta.textClass}`}
+                          >
+                            {competitorMeta.shortName}
                           </span>
                           <span
                             className={`font-mono font-bold ${
-                              comp.winner === "hanatour"
-                                ? "text-violet-700"
+                              comp.winner === "competitor"
+                                ? competitorMeta.textClass
                                 : "text-slate-800"
                             }`}
                           >
-                            {formatPrice(comp.hanaMinPrice)}
+                            {formatPrice(comp.competitorMinPrice)}
                           </span>
                         </div>
 

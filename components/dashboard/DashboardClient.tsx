@@ -5,7 +5,9 @@ import type { PackagesApiResponse } from "@/app/api/packages/route";
 import { SetupStatusCard } from "@/components/SetupStatusCard";
 import type { SafeCollectResult } from "@/lib/collector/service";
 import {
+  COMPETITOR_ORDER,
   DEFAULT_SEARCH_CONDITIONS,
+  type CompetitorCode,
   getTargetMonths,
   type TargetMonthMeta,
   type TierCode,
@@ -24,7 +26,7 @@ import {
   type DashboardFilters,
   type DashboardViewMode,
 } from "@/lib/utils/filters";
-import { formatPrice } from "@/lib/utils/format";
+import { formatPrice, getCompetitorMeta } from "@/lib/utils/format";
 import { CalendarView } from "./CalendarView";
 import {
   type CollectFeedback,
@@ -127,6 +129,8 @@ export function DashboardClient() {
   const [showHealthCard, setShowHealthCard] = useState<boolean>(false);
 
   const [targetMonths, setTargetMonths] = useState<TargetMonthMeta[]>([]);
+  const [activeCompetitor, setActiveCompetitor] =
+    useState<CompetitorCode>("hanatour");
   const [viewMode, setViewMode] = useState<DashboardViewMode>("calendar");
   const [activeMonth, setActiveMonth] = useState<TargetMonth>("");
   const [activeTier, setActiveTier] = useState<TierCode>("S");
@@ -230,18 +234,20 @@ export function DashboardClient() {
 
   const collectLogs = useMemo(() => payload?.collectLogs ?? [], [payload]);
 
+  const competitorMeta = getCompetitorMeta(activeCompetitor);
+
   const enrichedPackages = useMemo(() => {
     if (!payload) return [];
     return enrichPackages(payload.dailyPackages, payload.masterProducts);
   }, [payload]);
 
   const filteredPackages = useMemo(
-    () => filterPackages(enrichedPackages, filters),
-    [enrichedPackages, filters],
+    () => filterPackages(enrichedPackages, filters, activeCompetitor),
+    [enrichedPackages, filters, activeCompetitor],
   );
 
   const monthlyMinPrices = useMemo(() => {
-    const compMap = buildComparisonIndex(filteredPackages);
+    const compMap = buildComparisonIndex(filteredPackages, activeCompetitor);
     return targetMonths.slice(0, 4).map((m) => {
       const prefix = `${m.year}-${String(m.month).padStart(2, "0")}`;
       const monthComps = Array.from(compMap.values()).filter((comp) =>
@@ -251,11 +257,11 @@ export function DashboardClient() {
       return {
         ...m,
         prefix,
-        hanaMinPrice: stats.hanaMinPrice,
+        competitorMinPrice: stats.competitorMinPrice,
         modeMinPrice: stats.modeMinPrice,
       };
     });
-  }, [filteredPackages, targetMonths]);
+  }, [filteredPackages, targetMonths, activeCompetitor]);
 
   const drawerItems = useMemo(() => {
     if (!drawerState) return [];
@@ -390,8 +396,8 @@ export function DashboardClient() {
 
   const handleDownloadCsv = useCallback(() => {
     if (filteredPackages.length === 0) return;
-    downloadPackagesCsv(filteredPackages);
-  }, [filteredPackages]);
+    downloadPackagesCsv(filteredPackages, activeCompetitor);
+  }, [filteredPackages, activeCompetitor]);
 
   const handleChangeViewMode = useCallback(
     (mode: DashboardViewMode) => {
@@ -429,6 +435,35 @@ export function DashboardClient() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="inline-flex rounded-xl bg-slate-100 p-1"
+              role="tablist"
+              aria-label="비교 경쟁사 선택"
+            >
+              {COMPETITOR_ORDER.map((code) => {
+                const meta = getCompetitorMeta(code);
+                const active = code === activeCompetitor;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActiveCompetitor(code)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition sm:text-sm ${
+                      active
+                        ? meta.tabActiveClass
+                        : "border-transparent text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${meta.dotClass}`}
+                    />
+                    vs {meta.name}
+                  </button>
+                );
+              })}
+            </div>
             <button
               type="button"
               onClick={() => setShowHealthCard((prev) => !prev)}
@@ -460,11 +495,15 @@ export function DashboardClient() {
                     </p>
                     <div className="mt-1.5 space-y-1 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-violet-700">
-                          하나투어
+                        <span
+                          className={`font-medium ${competitorMeta.textClass}`}
+                        >
+                          {competitorMeta.name}
                         </span>
-                        <span className="font-mono font-bold text-violet-700">
-                          {formatPrice(item.hanaMinPrice)}
+                        <span
+                          className={`font-mono font-bold ${competitorMeta.textClass}`}
+                        >
+                          {formatPrice(item.competitorMinPrice)}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
@@ -529,6 +568,7 @@ export function DashboardClient() {
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <FilterBar
+              activeCompetitor={activeCompetitor}
               viewMode={viewMode}
               activeTier={activeTier}
               filters={filters}
@@ -540,6 +580,7 @@ export function DashboardClient() {
 
             {viewMode === "calendar" ? (
               <CalendarView
+                activeCompetitor={activeCompetitor}
                 targetMonths={targetMonths}
                 activeMonth={activeMonth}
                 activeTier={activeTier}
@@ -554,6 +595,7 @@ export function DashboardClient() {
               />
             ) : (
               <MatrixTableView
+                activeCompetitor={activeCompetitor}
                 targetMonths={targetMonths}
                 activeMonth={activeMonth}
                 selectedTiersFilter={filters.selectedTiers}
@@ -571,6 +613,7 @@ export function DashboardClient() {
       )}
 
       <DayDetailDrawer
+        activeCompetitor={activeCompetitor}
         selectedDate={drawerState?.dateStr ?? null}
         highlightTier={drawerState?.tier ?? null}
         items={drawerItems}
